@@ -9,7 +9,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-EXPECTED_PILLOW_VERSION = "12.3.0"
+EXPECTED_PILLOW_VERSION = "13.0.0"
 PILLOW_DIST_INFO = re.compile(
     r"(?:^|/)pillow-([^/]+)\.dist-info(?:/|$)", re.IGNORECASE
 )

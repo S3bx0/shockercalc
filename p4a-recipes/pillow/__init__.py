@@ -1,4 +1,4 @@
-"""python-for-android recipe for Pillow 12.3.0.
+"""python-for-android recipe for Pillow 13.0.0.
 
 Kept as a small, reviewed copy of the Pillow recipe from the project's pinned
 python-for-android commit (58d21141f17c889bf8585f5665921d72028f8831).
@@ -11,16 +11,16 @@ from pythonforandroid.recipe import PyProjectRecipe
 
 
 class PillowRecipe(PyProjectRecipe):
-    version = "12.3.0"
+    version = "13.0.0"
     url = "https://files.pythonhosted.org/packages/source/p/pillow/pillow-{version}.tar.gz"
-    sha256sum = "3b8182a766685eaa002637e28b4ec8d6b18819a0c71f579bf0dbaa5830297cce"
+    sha256sum = "cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510"
     site_packages_name = "PIL"
     patches = ["setup.py.patch"]
     depends = ["png", "jpeg", "freetype"]
     hostpython_prerequisites = ["setuptools>=77"]
     opt_depends = ["libwebp"]
 
-    # Pillow 12 exposes its cross-build configuration through PEP 517. Avoid
+    # Pillow exposes its cross-build configuration through PEP 517. Avoid
     # probing host paths; all target roots are supplied explicitly below.
     extra_build_args = ["--config-setting", "platform-guessing=disable"]
 

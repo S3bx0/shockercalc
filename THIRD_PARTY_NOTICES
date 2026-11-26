@@ -1,5 +1,5 @@
 Refrigeration Calc — Third-Party Notices
-Generated for mobile release 1.5.15 on 9 August 2026.
+Prepared for mobile release 1.5.16.
 
 Refrigeration Calc remains proprietary. The following components are not owned
 by Sebastian Milczarek and remain governed by their own licenses. Nothing in
@@ -28,9 +28,9 @@ KivyMD 1.2.0
   Copyright © KivyMD authors and contributors.
   Bundled Roboto font: Apache-2.0. Material Design Icons font: SIL OFL-1.1.
 
-Pillow 11.3.0
+Pillow 13.0.0
   License: MIT-CMU
-  Source: https://github.com/python-pillow/Pillow/tree/11.3.0
+  Source: https://github.com/python-pillow/Pillow/tree/13.0.0
   Copyright © Secret Labs AB, Fredrik Lundh and Pillow contributors.
 
 fpdf2 2.8.7

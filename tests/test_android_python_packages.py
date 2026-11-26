@@ -26,7 +26,7 @@ def _package(tmp_path: Path, members: dict[str, bytes]) -> Path:
     return package
 
 
-def _pillow_members(version: str = "12.3.0") -> dict[str, bytes]:
+def _pillow_members(version: str = "13.0.0") -> dict[str, bytes]:
     root = "_python_bundle/site-packages"
     return {
         f"{root}/pillow-{version}.dist-info/METADATA": b"metadata",
@@ -39,13 +39,13 @@ def _pillow_members(version: str = "12.3.0") -> dict[str, bytes]:
 def test_accepts_expected_pillow_runtime(tmp_path):
     package = _package(tmp_path, _pillow_members())
 
-    assert verify_python_packages(package) == {"12.3.0"}
+    assert verify_python_packages(package) == {"13.0.0"}
 
 
 def test_rejects_stale_pillow_version(tmp_path):
-    package = _package(tmp_path, _pillow_members("11.3.0"))
+    package = _package(tmp_path, _pillow_members("12.3.0"))
 
-    with pytest.raises(ValueError, match=r"expected Pillow 12\.3\.0, found 11\.3\.0"):
+    with pytest.raises(ValueError, match=r"expected Pillow 13\.0\.0, found 12\.3\.0"):
         verify_python_packages(package)
 
 

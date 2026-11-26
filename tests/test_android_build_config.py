@@ -25,9 +25,9 @@ def test_release_version_is_consistent():
     package_init = (ROOT / "tpof/__init__.py").read_text(encoding="utf-8")
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
-    assert "version = 1.5.15" in spec
-    assert '__version__ = "1.5.15"' in package_init
-    assert 'version = "1.5.15"' in pyproject
+    assert "version = 1.5.16" in spec
+    assert '__version__ = "1.5.16"' in package_init
+    assert 'version = "1.5.16"' in pyproject
 
 
 def test_activity_uses_modern_edge_to_edge_api():
@@ -192,7 +192,7 @@ def test_build_config_supports_rotation_and_current_android_libraries():
     assert "p4a.branch = master" in spec
     assert "p4a.commit = 58d21141f17c889bf8585f5665921d72028f8831" in spec
     assert "p4a.local_recipes = ./p4a-recipes" in spec
-    assert "pillow==12.3.0" in spec.lower()
+    assert "pillow==13.0.0" in spec.lower()
 
 
 def test_local_pillow_recipe_is_pinned_and_cross_compile_safe():
@@ -201,9 +201,9 @@ def test_local_pillow_recipe_is_pinned_and_cross_compile_safe():
         encoding="utf-8"
     )
 
-    assert 'version = "12.3.0"' in recipe
+    assert 'version = "13.0.0"' in recipe
     assert (
-        'sha256sum = "3b8182a766685eaa002637e28b4ec8d6b18819a0c71f579bf0dbaa5830297cce"'
+        'sha256sum = "cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510"'
         in recipe
     )
     assert 'depends = ["png", "jpeg", "freetype"]' in recipe
@@ -211,7 +211,8 @@ def test_local_pillow_recipe_is_pinned_and_cross_compile_safe():
     assert 'extra_build_args = ["--config-setting", "platform-guessing=disable"]' in recipe
     assert 'env["PKG_CONFIG"] = "p4a-pkg-config-disabled"' in recipe
     assert 'root = tuple(root_prefix.split(":"))' in patch
-    assert 'os.path.join(sys.prefix, "lib")' in patch
+    assert 'sysconfig.get_config_var("LIBDIR")' in patch
+    assert 'sysconfig.get_config_var("INCLUDEDIR")' in patch
 
 
 def test_workflows_pin_reproducible_build_tools():
@@ -391,7 +392,7 @@ def test_android_audit_manifest_matches_embedded_security_sensitive_pins():
     for requirement in (
         "kivy==2.3.1",
         "kivymd==1.2.0",
-        "Pillow==12.3.0",
+        "Pillow==13.0.0",
         "fpdf2==2.8.7",
         "fonttools==4.63.0",
         "defusedxml==0.7.1",

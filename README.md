@@ -3,9 +3,9 @@
 Kalkulator zapotrzebowania chłodu dla procesu zamrażania produktów spożywczych,
 doboru zaworów dekompresyjnych oraz szybkiej wyceny robocizny.
 
-**Aktualna wersja Android:** `1.5.15`
+**Aktualna wersja Android:** `1.5.16`
 
-**Stan jakości:** 498 testów automatycznych, statyczna kontrola Ruff i mypy,
+**Stan jakości:** 506 testów automatycznych, statyczna kontrola Ruff i mypy,
 minimalne pokrycie 50%, audyt `pip-audit`, Gitleaks, Dependency Review oraz
 CodeQL dla Pythona i Javy. Podpisany AAB i biblioteki natywne przechodzą
 kontrole ABI, uprawnień i wyrównania stron 16 KB. Workflow wydania publikuje
