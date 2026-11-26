@@ -1,8 +1,8 @@
 diff --git a/setup.py b/setup.py
 --- a/setup.py
 +++ b/setup.py
-@@ -494,10 +494,7 @@
-             root = globals()[root_name]
+@@ -524,10 +524,7 @@
+ 
              if root is None and root_name in os.environ:
                  root_prefix = os.environ[root_name]
 -                root = (
@@ -10,13 +10,14 @@ diff --git a/setup.py b/setup.py
 -                    os.path.join(root_prefix, "include"),
 -                )
 +                root = tuple(root_prefix.split(":"))
+ 
              if root is None and pkg_config:
                  for lib_name2 in (
-                     [lib_name] if isinstance(lib_name, str) else lib_name
-@@ -537,16 +534,6 @@
+@@ -571,17 +568,6 @@
              if k in os.environ:
                  for d in os.environ[k].split(os.path.pathsep):
                      _add_directory(library_dirs, d)
+-
 -        _add_directory(
 -            library_dirs,
 -            (sys.prefix == sys.base_prefix and sysconfig.get_config_var("LIBDIR"))
@@ -27,7 +28,6 @@ diff --git a/setup.py b/setup.py
 -            (sys.prefix == sys.base_prefix and sysconfig.get_config_var("INCLUDEDIR"))
 -            or os.path.join(sys.prefix, "include"),
 -        )
--
-+
+ 
          #
          # add platform directories
