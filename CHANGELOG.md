@@ -962,12 +962,7 @@ wersjonowanie wg [SemVer](https://semver.org/).
   i reklama rewarded przeładowują się na jednostkę przypisaną do aktywnej zakładki
   (`getBannerAdUnitId()` / `getRewardedAdUnitId()` zależne od `activeAdTab`).
 - Strona Pythona podpina przełączanie zakładek (`on_switch_tabs`) do mostka Android.
-## [Unreleased]
-
-### Naprawiono
-
-- Poprawiono inicjalizację Android SDK w CI przy pustym lub niepełnym cache.
-- Zaktualizowano Pillow w pakiecie Android do 13.0.0. — 2026-05-30
+## [Unreleased] — 2026-05-30
 
 ### Mobile (Android — Etap A: parytet UI)
 
@@ -1028,12 +1023,7 @@ wersjonowanie wg [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
-
-### Naprawiono
-
-- Poprawiono inicjalizację Android SDK w CI przy pustym lub niepełnym cache.
-- Zaktualizowano Pillow w pakiecie Android do 13.0.0. — 2026-05-29
+## [Unreleased] — 2026-05-29
 
 ### Architektura
 

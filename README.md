@@ -116,7 +116,7 @@ assets/                # zasoby aplikacji
 ├── images/            # zdjęcia produktów (.webp)
 └── watermark.png      # znak wodny do PDF
 
-tests/                 # 498 testów logiki, UI i kontraktów natywnych
+1506 testów logiki, UI i kontraktów natywnych
 ```
 
 ## Uruchomienie (desktop)
