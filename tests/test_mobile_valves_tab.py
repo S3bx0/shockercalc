@@ -63,6 +63,11 @@ def _controller(*, access=True):
     def access_denied():
         state["access_denied"] += 1
 
+    def can_calculate(publish_result):
+        if access:
+            publish_result()
+        return access
+
     controller = ValvesTabController(
         translate=translate,
         card_bg=lambda: (0, 0, 0, 1),
@@ -84,7 +89,7 @@ def _controller(*, access=True):
         record_exception=lambda exc, context: state["exceptions"].append(
             (exc, context)
         ),
-        can_calculate=lambda: access,
+        can_calculate=can_calculate,
         on_access_denied=access_denied,
         on_buy=lambda: None,
         on_watch=lambda: None,
@@ -202,6 +207,26 @@ def test_valves_controller_rejects_non_integer_cooler_count():
         "invalid_field(name=valve_coolers)"
     )
     assert state["messages"][-1] == "invalid_field(name=valve_coolers)"
+
+
+def test_invalid_valve_input_does_not_request_paid_access():
+    controller, _state = _controller()
+    access_requests = []
+    controller._can_calculate = lambda *args: access_requests.append(args) or True
+    controller.view.volume_input.text = ""
+
+    assert controller.calculate() is False
+    assert access_requests == []
+
+
+def test_valve_dimensions_must_each_be_positive():
+    controller, _state = _controller()
+    controller.set_input_mode("W")
+    controller.view.length_input.text = "-10"
+    controller.view.width_input.text = "-5"
+
+    assert controller.calculate() is False
+    assert controller.last_results is None
 
 
 def test_valves_controller_does_not_calculate_without_access():

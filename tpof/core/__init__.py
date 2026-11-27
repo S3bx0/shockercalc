@@ -1,6 +1,6 @@
 """Czysta logika domenowa — bez zależności od bibliotek UI."""
 
-from .calculations import calculate_freezing
+from .calculations import MissingThermalDataError, calculate_freezing
 from .data_loader import find_product, list_categories, list_products, load_products
 from .formatters import format_results_text
 from .models import FreezingInputs, FreezingResults, Product
@@ -32,6 +32,7 @@ __all__ = [
     "MIN_TEMPERATURE_C",
     "MAX_TEMPERATURE_C",
     "calculate_freezing",
+    "MissingThermalDataError",
     "load_products",
     "find_product",
     "list_categories",

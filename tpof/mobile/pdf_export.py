@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
@@ -15,6 +16,8 @@ from tpof.mobile.android_bridge import (
 from tpof.mobile.catalog import _safe_image_path
 
 log = logging.getLogger(__name__)
+
+_MAX_PRODUCT_FILENAME_CHARS = 48
 
 
 def _pdf_output_dir() -> Path:
@@ -94,7 +97,8 @@ class PdfExportController:
             out_dir = self._output_dir()
             out_dir.mkdir(parents=True, exist_ok=True)
             timestamp = self._now().strftime("%Y%m%d_%H%M%S")
-            product_name = results.produkt.nazwa.replace(" ", "_")
+            product_name = re.sub(r"[^\w-]+", "_", results.produkt.nazwa)
+            product_name = product_name[:_MAX_PRODUCT_FILENAME_CHARS].strip("_-") or "product"
             out_path = out_dir / f"RefrigerationCalc_{product_name}_{timestamp}.pdf"
             out_path.write_bytes(pdf_bytes)
             self._log_event("pdf_generated", {"calculator": "freezing"})

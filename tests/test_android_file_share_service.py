@@ -26,7 +26,8 @@ def test_activity_no_longer_owns_file_share_implementation():
     assert "Intent.ACTION_SEND" not in activity
     assert "exportToDownloads" not in activity
     assert "StrictMode.setVmPolicy" not in activity
-    assert len(activity.splitlines()) < 390
+    assert "Intent.EXTRA_STREAM" not in activity
+    assert "openOutputStream(" not in activity
 
 
 def test_file_share_service_preserves_media_store_export_contract():

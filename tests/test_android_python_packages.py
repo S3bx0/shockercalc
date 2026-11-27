@@ -36,9 +36,22 @@ def _pillow_members(version: str = "13.0.0") -> dict[str, bytes]:
     }
 
 
-def test_accepts_expected_pillow_runtime(tmp_path):
-    package = _package(tmp_path, _pillow_members())
+def _certifi_members(version: str = "2026.11.20") -> dict[str, bytes]:
+    root = "_python_bundle/site-packages"
+    return {
+        f"{root}/certifi-{version}.dist-info/METADATA": (
+            f"Name: certifi\nVersion: {version}\n".encode()
+        ),
+        f"{root}/certifi/cacert.pem": b"fixture trust store",
+    }
 
+
+def test_accepts_expected_python_runtime(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "tools.verify_android_python_packages.EXPECTED_CERTIFI_CA_SHA256",
+        "c912341ebcc1f2d87bc157a8e4eb995549b06d470671e106aee959ac664f5071",
+    )
+    package = _package(tmp_path, _pillow_members() | _certifi_members())
     assert verify_python_packages(package) == {"13.0.0"}
 
 
@@ -55,4 +68,24 @@ def test_rejects_incomplete_pillow_runtime(tmp_path):
     package = _package(tmp_path, members)
 
     with pytest.raises(ValueError, match="incomplete Pillow runtime"):
+        verify_python_packages(package)
+
+
+def test_rejects_stale_certifi_version(tmp_path):
+    package = _package(tmp_path, _pillow_members() | _certifi_members("2026.6.17"))
+    with pytest.raises(ValueError, match=r"expected certifi 2026\.11\.20, found 2026\.6\.17"):
+        verify_python_packages(package)
+
+
+def test_rejects_missing_certifi_ca_bundle(tmp_path):
+    members = _pillow_members() | _certifi_members()
+    del members["_python_bundle/site-packages/certifi/cacert.pem"]
+    package = _package(tmp_path, members)
+    with pytest.raises(ValueError, match="missing certifi CA bundle"):
+        verify_python_packages(package)
+
+
+def test_rejects_wrong_certifi_ca_bundle_despite_current_metadata(tmp_path):
+    package = _package(tmp_path, _pillow_members() | _certifi_members())
+    with pytest.raises(ValueError, match="certifi CA bundle SHA-256 mismatch"):
         verify_python_packages(package)

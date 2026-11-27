@@ -6,12 +6,21 @@ Wynik to dataclass `FreezingResults` — UI sam decyduje jak go wyświetlić.
 from __future__ import annotations
 
 import logging
+import math
 
 from .models import FreezingInputs, FreezingResults, Product
 
 log = logging.getLogger(__name__)
 
 SECONDS_IN_HOUR: int = 3600
+
+
+class MissingThermalDataError(ValueError):
+    """One or more thermal properties required by the process are unavailable."""
+
+    def __init__(self, fields: tuple[str, ...]) -> None:
+        self.fields = fields
+        super().__init__(f"Brak poprawnych danych cieplnych: {', '.join(fields)}.")
 
 
 def _estimate_T_zam(woda_procent: float | None) -> float:
@@ -45,6 +54,7 @@ def calculate_freezing(inputs: FreezingInputs, product: Product) -> FreezingResu
 
     Raises:
         ValueError: gdy `inputs.czas_h <= 0` (moc nieobliczalna).
+        MissingThermalDataError: gdy brakuje poprawnych danych dla aktywnego etapu.
     """
     if inputs.czas_h <= 0:
         raise ValueError(
@@ -73,29 +83,29 @@ def calculate_freezing(inputs: FreezingInputs, product: Product) -> FreezingResu
     c2 = product.c2
     L1 = product.L1
 
-    Q_schladzanie = 0.0
-    Q_zamrozenie = 0.0
-    Q_domrozenie = 0.0
+    cooling_delta = T_pocz - max(T_konc, T_zam)
+    crosses_freezing = T_pocz > T_zam >= T_konc
+    deep_freezing_delta = min(T_pocz, T_zam) - T_konc
+    invalid_fields = []
+    Q_schladzanie = Q_zamrozenie = Q_domrozenie = 0.0
 
-    if T_pocz > T_zam:
-        if T_konc > T_zam:
-            # Cały proces powyżej punktu zamarzania — tylko schładzanie c1.
-            if c1:
-                Q_schladzanie = m * c1 * (T_pocz - T_konc)
+    if cooling_delta > 0:
+        if c1 is None or not math.isfinite(c1) or c1 <= 0:
+            invalid_fields.append("c1")
         else:
-            # Schładzanie do punktu zamarzania.
-            if c1:
-                Q_schladzanie = m * c1 * (T_pocz - T_zam)
-            # Zamrożenie — ciepło utajone.
-            if L1:
-                Q_zamrozenie = m * L1
-            # Domrożenie poniżej punktu zamarzania.
-            if c2:
-                Q_domrozenie = m * c2 * (T_zam - T_konc)
-    else:
-        # Produkt już zamrożony — tylko domrażanie (jeśli T_konc niższa).
-        if T_konc < T_pocz and c2:
-            Q_domrozenie = m * c2 * (T_pocz - T_konc)
+            Q_schladzanie = m * c1 * cooling_delta
+    if crosses_freezing:
+        if L1 is None or not math.isfinite(L1) or L1 < 0:
+            invalid_fields.append("L1")
+        else:
+            Q_zamrozenie = m * L1
+    if deep_freezing_delta > 0:
+        if c2 is None or not math.isfinite(c2) or c2 <= 0:
+            invalid_fields.append("c2")
+        else:
+            Q_domrozenie = m * c2 * deep_freezing_delta
+    if invalid_fields:
+        raise MissingThermalDataError(tuple(invalid_fields))
 
     P_schladzanie = _power_kW(Q_schladzanie, t)
     P_zamrozenie = _power_kW(Q_zamrozenie, t)

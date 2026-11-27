@@ -21,7 +21,7 @@ public class RefrigerationCalcActivity extends PythonActivity {
 
     private BillingService billingService;
     private FirebaseTelemetryService firebaseTelemetryService;
-    private PrivacyConsentService privacyConsentService;
+    private volatile PrivacyConsentService privacyConsentService;
     private AdvertisingService advertisingService;
     private FileShareService fileShareService;
     private FeedbackService feedbackService;
@@ -119,7 +119,7 @@ public class RefrigerationCalcActivity extends PythonActivity {
             privacyConsentService = new PrivacyConsentService(
                     this,
                     isDebugBuild(),
-                    () -> advertising().startMobileAdsSdk());
+                    () -> advertising().onConsentChanged());
         }
         return privacyConsentService;
     }
@@ -130,7 +130,8 @@ public class RefrigerationCalcActivity extends PythonActivity {
                     this,
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE),
                     isDebugBuild(),
-                    this::isProNoAdsActive);
+                    this::isProNoAdsActive,
+                    () -> privacyConsentService != null && privacyConsentService.canRequestAds());
         }
         return advertisingService;
     }
@@ -140,9 +141,10 @@ public class RefrigerationCalcActivity extends PythonActivity {
             billingService = new BillingService(
                     this,
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE),
-                    () -> {
+                    () -> runOnUiThread(() -> {
+                        initializeAds();
                         advertising().updateForProStatus();
-                    });
+                    }));
         }
         return billingService;
     }
@@ -266,10 +268,9 @@ public class RefrigerationCalcActivity extends PythonActivity {
     }
 
     private void initializeAds() {
-        if (isProNoAdsActive()) {
-            return;
+        if (!isProNoAdsActive() && !isFinishing() && !isDestroyed()) {
+            privacyConsent().requestConsent();
         }
-        privacyConsent().requestConsent();
     }
 
     /** True, gdy dostępny jest formularz opcji prywatności (zmiana zgody). */

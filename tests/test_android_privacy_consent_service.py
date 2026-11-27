@@ -13,11 +13,11 @@ def _compact(path: Path) -> str:
 def test_activity_keeps_thin_pyjnius_privacy_delegates():
     activity = _compact(ACTIVITY)
 
-    assert "private PrivacyConsentService privacyConsentService;" in activity
+    assert "private volatile PrivacyConsentService privacyConsentService;" in activity
     assert "privacyConsent().requestConsent();" in activity
     assert "return privacyConsent().isPrivacyOptionsRequired();" in activity
     assert "privacyConsent().showPrivacyOptionsForm();" in activity
-    assert "() -> advertising().startMobileAdsSdk()" in activity
+    assert "() -> advertising().onConsentChanged()" in activity
 
 
 def test_activity_no_longer_owns_ump_implementation():
@@ -38,7 +38,7 @@ def test_privacy_service_preserves_consent_request_contract():
     assert "requestConsentInfoUpdate(" in service
     assert "loadAndShowConsentFormIfRequired(" in service
     assert "consentInformation.canRequestAds()" in service
-    assert "adsInitializer.run();" in service
+    assert "onConsentChanged.run();" in service
     assert 'Log.w(TAG, "Consent form error: "' in service
     assert 'Log.w(TAG, "Consent info update failed: "' in service
 
@@ -50,3 +50,26 @@ def test_privacy_service_preserves_options_form_contract():
     assert "activity.runOnUiThread(" in service
     assert "UserMessagingPlatform.showPrivacyOptionsForm(" in service
     assert 'Log.w(TAG, "Privacy options error: "' in service
+
+
+def test_ump_is_requested_once_and_eligibility_reaches_advertising():
+    service = _compact(SERVICE)
+
+    assert "if (consentRequested)" in service
+    assert service.index("consentRequested = true;") < service.index(
+        ".requestConsentInfoUpdate("
+    )
+    assert "consentUpdateComplete && !privacyOptionsShowing" in service
+    assert "consentInformation.canRequestAds()" in service
+    assert service.count("completeConsentUpdate();") == 2
+
+
+def test_privacy_options_suspend_existing_ad_requests_until_dismissed():
+    service = _compact(SERVICE)
+    options = service.split("void showPrivacyOptionsForm()", 1)[1]
+
+    assert "privacyOptionsShowing = true; onConsentChanged.run();" in options
+    assert options.index("privacyOptionsShowing = true;") < options.index(
+        "UserMessagingPlatform.showPrivacyOptionsForm("
+    )
+    assert "privacyOptionsShowing = false; onConsentChanged.run();" in options

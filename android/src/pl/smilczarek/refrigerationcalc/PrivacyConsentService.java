@@ -16,18 +16,25 @@ final class PrivacyConsentService {
 
     private final Activity activity;
     private final boolean debugBuild;
-    private final Runnable adsInitializer;
+    private final Runnable onConsentChanged;
 
-    private ConsentInformation consentInformation;
+    private volatile ConsentInformation consentInformation;
+    private boolean consentRequested;
+    private volatile boolean consentUpdateComplete;
+    private volatile boolean privacyOptionsShowing;
 
-    PrivacyConsentService(Activity activity, boolean debugBuild, Runnable adsInitializer) {
+    PrivacyConsentService(Activity activity, boolean debugBuild, Runnable onConsentChanged) {
         this.activity = activity;
         this.debugBuild = debugBuild;
-        this.adsInitializer = adsInitializer;
+        this.onConsentChanged = onConsentChanged;
     }
 
     /** Requests current consent information and displays the required form. */
     void requestConsent() {
+        if (consentRequested) {
+            return;
+        }
+        consentRequested = true;
         ConsentRequestParameters.Builder paramsBuilder =
                 new ConsentRequestParameters.Builder();
         if (debugBuild) {
@@ -46,6 +53,9 @@ final class PrivacyConsentService {
                 new ConsentInformation.OnConsentInfoUpdateSuccessListener() {
                     @Override
                     public void onConsentInfoUpdateSuccess() {
+                        if (activity.isFinishing() || activity.isDestroyed()) {
+                            return;
+                        }
                         UserMessagingPlatform.loadAndShowConsentFormIfRequired(
                                 activity,
                                 new ConsentForm.OnConsentFormDismissedListener() {
@@ -55,7 +65,7 @@ final class PrivacyConsentService {
                                             Log.w(TAG, "Consent form error: "
                                                     + formError.getMessage());
                                         }
-                                        maybeInitializeAdsAfterConsent();
+                                        completeConsentUpdate();
                                     }
                                 });
                     }
@@ -65,17 +75,19 @@ final class PrivacyConsentService {
                     public void onConsentInfoUpdateFailure(FormError formError) {
                         Log.w(TAG, "Consent info update failed: "
                                 + (formError != null ? formError.getMessage() : "unknown"));
-                        maybeInitializeAdsAfterConsent();
+                        completeConsentUpdate();
                     }
                 });
     }
 
-    private void maybeInitializeAdsAfterConsent() {
-        if (consentInformation == null || !consentInformation.canRequestAds()) {
-            Log.i(TAG, "Ads not requested: consent not granted / not available.");
-            return;
-        }
-        adsInitializer.run();
+    private void completeConsentUpdate() {
+        consentUpdateComplete = true;
+        onConsentChanged.run();
+    }
+
+    boolean canRequestAds() {
+        return consentUpdateComplete && !privacyOptionsShowing
+                && consentInformation != null && consentInformation.canRequestAds();
     }
 
     boolean isPrivacyOptionsRequired() {
@@ -88,6 +100,12 @@ final class PrivacyConsentService {
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                if (privacyOptionsShowing || !isPrivacyOptionsRequired()
+                        || activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                privacyOptionsShowing = true;
+                onConsentChanged.run();
                 UserMessagingPlatform.showPrivacyOptionsForm(
                         activity,
                         new ConsentForm.OnConsentFormDismissedListener() {
@@ -97,6 +115,8 @@ final class PrivacyConsentService {
                                     Log.w(TAG, "Privacy options error: "
                                             + formError.getMessage());
                                 }
+                                privacyOptionsShowing = false;
+                                onConsentChanged.run();
                             }
                         });
             }

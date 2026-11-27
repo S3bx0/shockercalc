@@ -50,7 +50,7 @@ class FreezingTabController(
         show_message: Callable[[str], None],
         log_event: Callable[[str, Mapping[str, object] | None], None],
         record_exception: Callable[[BaseException, str], None],
-        ensure_product_access: Callable[[str, str], bool],
+        ensure_product_access: Callable[[str, str, Callable[[], None]], bool],
         is_product_selectable: Callable[[int], bool],
         recent_products: Callable[[str, Sequence[str]], Sequence[str]],
         add_recent_product: Callable[[str, str], None],
@@ -123,7 +123,10 @@ class FreezingTabController(
         )
 
     def set_mass_unit(self, unit: str) -> None:
-        self.mass_unit = "t" if unit == "t" else "kg"
+        normalized_unit = "t" if unit == "t" else "kg"
+        if normalized_unit != self.mass_unit:
+            self.invalidate_results()
+        self.mass_unit = normalized_unit
         if self.view is not None:
             self.view.unit_button.text = self.mass_unit
             self._style_button(self.view.unit_button, "ice")

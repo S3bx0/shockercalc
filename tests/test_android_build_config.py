@@ -8,6 +8,7 @@ import pytest
 from PIL import Image, ImageChops, ImageStat
 
 import p4a_hooks
+from tools.verify_android_python_packages import EXPECTED_CERTIFI_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVITY = ROOT / "android/src/pl/smilczarek/refrigerationcalc/RefrigerationCalcActivity.java"
@@ -25,9 +26,9 @@ def test_release_version_is_consistent():
     package_init = (ROOT / "tpof/__init__.py").read_text(encoding="utf-8")
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
-    assert "version = 1.5.16" in spec
-    assert '__version__ = "1.5.16"' in package_init
-    assert 'version = "1.5.16"' in pyproject
+    assert "version = 1.5.17" in spec
+    assert '__version__ = "1.5.17"' in package_init
+    assert 'version = "1.5.17"' in pyproject
 
 
 def test_activity_uses_modern_edge_to_edge_api():
@@ -387,7 +388,9 @@ def test_lint_workflow_audits_dependencies_and_secrets():
 
 def test_android_audit_manifest_matches_embedded_security_sensitive_pins():
     manifest = (ROOT / "requirements-android-audit.txt").read_text(encoding="utf-8")
+    mobile = (ROOT / "requirements-mobile.txt").read_text(encoding="utf-8")
     spec = (ROOT / "buildozer.spec").read_text(encoding="utf-8")
+    certifi_requirement = f"certifi=={EXPECTED_CERTIFI_VERSION}"
 
     for requirement in (
         "kivy==2.3.1",
@@ -396,10 +399,12 @@ def test_android_audit_manifest_matches_embedded_security_sensitive_pins():
         "fpdf2==2.8.7",
         "fonttools==4.63.0",
         "defusedxml==0.7.1",
-        "certifi==2026.6.17",
+        certifi_requirement,
     ):
         assert requirement in manifest
         assert requirement.lower() in spec.lower()
+
+    assert certifi_requirement in mobile.splitlines()
 
 
 def test_p4a_hook_configures_firebase_only_with_matching_config(tmp_path):

@@ -15,11 +15,11 @@ import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.gms.ads.OnUserEarnedRewardListener;
-import com.google.android.gms.ads.initialization.InitializationStatus;
-import com.google.android.gms.ads.initialization.OnInitializationCompleteListener;
 import com.google.android.gms.ads.rewarded.RewardItem;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+
+import java.util.function.BooleanSupplier;
 
 /** Owns AdMob banner and rewarded-ad state for the Android activity. */
 final class AdvertisingService {
@@ -50,12 +50,16 @@ final class AdvertisingService {
     private final SharedPreferences preferences;
     private final boolean debugBuild;
     private final NoAdsProvider noAdsProvider;
+    private final BooleanSupplier consentProvider;
 
     private AdView bannerAdView;
     private FrameLayout bannerContainer;
-    private RewardedAd rewardedAd;
+    private volatile RewardedAd rewardedAd;
     private boolean rewardedLoading;
-    private boolean adsInitialized;
+    private int rewardedGeneration;
+    private boolean adsInitializing;
+    private volatile boolean adsInitialized;
+    private volatile boolean destroyed;
     private volatile int bannerHeightDp;
     private volatile String activeAdTab = "freezing";
 
@@ -63,42 +67,61 @@ final class AdvertisingService {
             Activity activity,
             SharedPreferences preferences,
             boolean debugBuild,
-            NoAdsProvider noAdsProvider) {
+            NoAdsProvider noAdsProvider,
+            BooleanSupplier consentProvider) {
         this.activity = activity;
         this.preferences = preferences;
         this.debugBuild = debugBuild;
         this.noAdsProvider = noAdsProvider;
+        this.consentProvider = consentProvider;
     }
 
-    void startMobileAdsSdk() {
-        if (adsInitialized || noAdsProvider.isNoAdsActive()) {
+    private boolean isAdRequestAllowed() {
+        return !destroyed && !activity.isFinishing() && !activity.isDestroyed()
+                && !noAdsProvider.isNoAdsActive() && consentProvider.getAsBoolean();
+    }
+
+    private boolean canLoadAds() {
+        return adsInitialized && isAdRequestAllowed();
+    }
+
+    private void startMobileAdsSdk() {
+        if (!isAdRequestAllowed()) {
             return;
         }
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                MobileAds.initialize(
-                        activity,
-                        new OnInitializationCompleteListener() {
-                            @Override
-                            public void onInitializationComplete(
-                                    InitializationStatus initializationStatus) {
-                                activity.runOnUiThread(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        adsInitialized = true;
-                                        attachBanner();
-                                        loadRewardedAd();
-                                    }
-                                });
-                            }
-                        });
+        if (adsInitialized) {
+            attachBanner();
+            loadRewardedAd();
+            return;
+        }
+        if (adsInitializing) {
+            return;
+        }
+        adsInitializing = true;
+        new Thread(() -> {
+            if (!isAdRequestAllowed()) {
+                activity.runOnUiThread(() -> {
+                    adsInitializing = false;
+                    startMobileAdsSdk();
+                });
+                return;
+            }
+            try {
+                MobileAds.initialize(activity, status -> activity.runOnUiThread(() -> {
+                    adsInitializing = false;
+                    adsInitialized = true;
+                    attachBanner();
+                    loadRewardedAd();
+                }));
+            } catch (RuntimeException error) {
+                activity.runOnUiThread(() -> adsInitializing = false);
+                Log.w(TAG, "Mobile Ads initialization failed.", error);
             }
         }).start();
     }
 
     private void attachBanner() {
-        if (noAdsProvider.isNoAdsActive() || bannerAdView != null) {
+        if (!canLoadAds() || bannerAdView != null) {
             return;
         }
 
@@ -123,6 +146,10 @@ final class AdvertisingService {
         bannerContainer.addView(bannerAdView);
         root.addView(bannerContainer, containerParams);
 
+        if (!canLoadAds()) {
+            hideBanner();
+            return;
+        }
         bannerAdView.loadAd(new AdRequest.Builder().build());
         Log.i(TAG, "AdMob banner requested. Debug test ads: " + debugBuild);
     }
@@ -179,33 +206,23 @@ final class AdvertisingService {
     }
 
     void setActiveAdTab(final String tab) {
-        final String normalized = normalizeAdTab(tab);
-        if (normalized.equals(activeAdTab)) {
-            return;
-        }
-        activeAdTab = normalized;
-        if (noAdsProvider.isNoAdsActive()) {
-            return;
-        }
-        activity.runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (bannerAdView != null || bannerContainer != null) {
-                    hideBanner();
-                    attachBanner();
-                }
-                if (rewardedAd != null) {
-                    rewardedAd = null;
-                }
-                loadRewardedAd();
+        activity.runOnUiThread(() -> {
+            String normalized = normalizeAdTab(tab);
+            if (normalized.equals(activeAdTab)) {
+                return;
             }
+            activeAdTab = normalized;
+            clearAds();
+            attachBanner();
+            loadRewardedAd();
         });
     }
 
     private void loadRewardedAd() {
-        if (noAdsProvider.isNoAdsActive() || rewardedAd != null || rewardedLoading) {
+        if (!canLoadAds() || rewardedAd != null || rewardedLoading) {
             return;
         }
+        int requestGeneration = rewardedGeneration;
         rewardedLoading = true;
         RewardedAd.load(
                 activity,
@@ -215,27 +232,39 @@ final class AdvertisingService {
                     @Override
                     public void onAdLoaded(RewardedAd ad) {
                         rewardedLoading = false;
-                        rewardedAd = ad;
-                        Log.i(TAG, "Rewarded ad loaded. Debug test ads: " + debugBuild);
+                        if (requestGeneration != rewardedGeneration) {
+                            loadRewardedAd();
+                            return;
+                        }
+                        if (canLoadAds()) {
+                            rewardedAd = ad;
+                            Log.i(TAG, "Rewarded ad loaded. Debug test ads: " + debugBuild);
+                        }
                     }
 
                     @Override
                     public void onAdFailedToLoad(LoadAdError error) {
                         rewardedLoading = false;
-                        rewardedAd = null;
-                        Log.w(TAG, "Rewarded ad failed to load: " + error.getMessage());
+                        if (requestGeneration != rewardedGeneration) {
+                            loadRewardedAd();
+                        } else {
+                            Log.w(TAG, "Rewarded ad failed to load: " + error.getMessage());
+                        }
                     }
                 });
     }
 
     boolean isRewardedAdReady() {
-        return rewardedAd != null;
+        return canLoadAds() && rewardedAd != null;
     }
 
     void showRewardedAd() {
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                if (!canLoadAds()) {
+                    return;
+                }
                 if (rewardedAd == null) {
                     Log.w(TAG, "Rewarded ad requested but not ready.");
                     loadRewardedAd();
@@ -295,21 +324,36 @@ final class AdvertisingService {
         return bannerHeightDp;
     }
 
+    private void clearAds() {
+        hideBanner();
+        rewardedAd = null;
+        // Invalidate any response for the previous tab, consent or PRO state.
+        rewardedGeneration++;
+    }
+
+    void onConsentChanged() {
+        activity.runOnUiThread(() -> {
+            clearAds();
+            startMobileAdsSdk();
+        });
+    }
+
     void updateForProStatus() {
-        activity.runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (noAdsProvider.isNoAdsActive()) {
-                    hideBanner();
-                } else {
-                    attachBanner();
-                }
+        activity.runOnUiThread(() -> {
+            if (isAdRequestAllowed()) {
+                startMobileAdsSdk();
+            } else {
+                clearAds();
             }
         });
     }
 
     void onResume() {
-        if (bannerAdView != null && !noAdsProvider.isNoAdsActive()) {
+        if (!canLoadAds()) {
+            clearAds();
+            return;
+        }
+        if (bannerAdView != null) {
             bannerAdView.resume();
         }
     }
@@ -321,6 +365,7 @@ final class AdvertisingService {
     }
 
     void onDestroy() {
-        hideBanner();
+        destroyed = true;
+        clearAds();
     }
 }

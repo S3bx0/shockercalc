@@ -1,5 +1,5 @@
 Refrigeration Calc — Third-Party Notices
-Prepared for mobile release 1.5.16.
+Prepared for mobile release 1.5.17.
 
 Refrigeration Calc remains proprietary. The following components are not owned
 by Sebastian Milczarek and remain governed by their own licenses. Nothing in
@@ -60,10 +60,10 @@ defusedxml 0.7.1
   Source: https://github.com/tiran/defusedxml/tree/v0.7.1
   Copyright © Christian Heimes and contributors.
 
-certifi 2026.6.17
+certifi 2026.11.20
   License: Mozilla Public License 2.0
   Source: https://github.com/certifi/python-certifi
-  Package/source archive: https://pypi.org/project/certifi/2026.6.17/
+  Package/source archive: https://pypi.org/project/certifi/2026.11.20/
   Copyright © Kenneth Reitz and certifi contributors.
   The CA bundle is derived from Mozilla's root-certificate collection.
 

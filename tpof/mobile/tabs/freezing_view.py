@@ -476,6 +476,8 @@ class FreezingTabViewCompositionMixin:
             stages=stages,
         )
         self._bind_keyboard_scroll(self.view.input_fields, scroll)
+        for field in self.view.input_fields:
+            field.bind(text=self.invalidate_results)
         self.set_mass_unit(self.mass_unit)
         self.apply_theme()
         return self.view

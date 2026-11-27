@@ -1,10 +1,13 @@
 """Testy obliczeń termodynamicznych."""
 
 import math
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from tpof.core.calculations import _estimate_T_zam, calculate_freezing
+from tpof.core.data_loader import find_product, load_products
 from tpof.core.models import FreezingInputs, Product
 
 
@@ -74,14 +77,14 @@ class TestCalculateFreezing:
         with pytest.raises(ValueError, match="Czas pracy musi być > 0"):
             calculate_freezing(inputs, szynka)
 
-    def test_brak_c1_nie_powoduje_bledu(self):
-        product = Product(nazwa="Niekompletny", c1=None, c2=2.0, T_zam=-1.0, L1=200.0)
-        inputs = FreezingInputs(masa_kg=10.0, T_pocz_C=5.0, T_konc_C=-10.0, czas_h=5.0)
-        res = calculate_freezing(inputs, product)
+    def test_cebula_suszona_bez_c1_nie_daje_raportu_z_zerowa_moca(self):
+        catalog = load_products(Path(__file__).resolve().parents[1] / "assets" / "Table3.json")
+        product = find_product(catalog, "warzywa", "Cebula suszona")
+        assert product is not None
+        inputs = FreezingInputs(masa_kg=100.0, T_pocz_C=20.0, T_konc_C=4.0, czas_h=1.0)
 
-        assert res.Q_schladzanie_kJ == 0.0  # brak c1 -> 0, nie wyjątek
-        assert res.Q_zamrozenie_kJ == 10 * 200
-        assert math.isclose(res.Q_domrozenie_kJ, 10 * 2.0 * 9, rel_tol=1e-9)
+        with pytest.raises(ValueError, match="c1"):
+            calculate_freezing(inputs, product)
 
 
 class TestEdgeCases:
@@ -114,30 +117,44 @@ class TestEdgeCases:
         with pytest.raises(ValueError, match="Temperatura końcowa musi być niższa"):
             calculate_freezing(inputs, szynka)
 
-    def test_brak_L1_pomija_ciepło_utajone(self):
-        """Gdy brak ciepła topnienia, etap zamrażania = 0, ale c2 nadal działa."""
-        product = Product(nazwa="BezL1", c1=3.0, c2=2.0, T_zam=-1.0, L1=None)
+    def test_zerowe_L1_jest_poprawna_jawna_wartoscia(self, szynka):
+        product = replace(szynka, L1=0.0)
         inputs = FreezingInputs(masa_kg=10.0, T_pocz_C=5.0, T_konc_C=-10.0, czas_h=5.0)
         res = calculate_freezing(inputs, product)
-        assert math.isclose(res.Q_schladzanie_kJ, 10 * 3.0 * 6, rel_tol=1e-9)
         assert res.Q_zamrozenie_kJ == 0.0
-        assert math.isclose(res.Q_domrozenie_kJ, 10 * 2.0 * 9, rel_tol=1e-9)
 
-    def test_brak_c2_pomija_domrazanie(self):
-        product = Product(nazwa="BezC2", c1=3.0, c2=None, T_zam=-1.0, L1=200.0)
+    @pytest.mark.parametrize("field,start,end", [("c1", 5, 0), ("c2", -5, -10), ("L1", 5, -2)])
+    @pytest.mark.parametrize("value", [None, math.nan, math.inf, -1.0])
+    def test_nieprawidlowy_parametr_aktywnego_etapu_odrzuca_wynik(
+        self, szynka, field, start, end, value
+    ):
+        product = replace(szynka, **{field: value})
+        inputs = FreezingInputs(masa_kg=10.0, T_pocz_C=start, T_konc_C=end, czas_h=5.0)
+
+        with pytest.raises(ValueError, match=field):
+            calculate_freezing(inputs, product)
+
+    @pytest.mark.parametrize("field", ["c1", "c2"])
+    def test_zerowe_cieplo_wlasciwe_aktywnego_etapu_odrzuca_wynik(self, szynka, field):
+        product = replace(szynka, **{field: 0.0})
         inputs = FreezingInputs(masa_kg=10.0, T_pocz_C=5.0, T_konc_C=-10.0, czas_h=5.0)
-        res = calculate_freezing(inputs, product)
-        assert math.isclose(res.Q_schladzanie_kJ, 10 * 3.0 * 6, rel_tol=1e-9)
-        assert math.isclose(res.Q_zamrozenie_kJ, 10 * 200, rel_tol=1e-9)
-        assert res.Q_domrozenie_kJ == 0.0
 
-    def test_wszystkie_dane_zerowe_lub_None(self):
+        with pytest.raises(ValueError, match=field):
+            calculate_freezing(inputs, product)
+
+    def test_blad_wskazuje_wszystkie_brakujace_parametry(self):
         product = Product(nazwa="Pusty", c1=None, c2=None, T_zam=None, L1=None)
         inputs = FreezingInputs(masa_kg=10.0, T_pocz_C=5.0, T_konc_C=-10.0, czas_h=5.0)
+
+        with pytest.raises(ValueError, match="c1.*L1.*c2"):
+            calculate_freezing(inputs, product)
+
+    def test_nieaktywny_etap_nie_wymaga_parametru(self, szynka):
+        product = replace(szynka, c2=None, L1=None)
+        inputs = FreezingInputs(masa_kg=10.0, T_pocz_C=20.0, T_konc_C=4.0, czas_h=1.0)
         res = calculate_freezing(inputs, product)
-        assert res.Q_total_kJ == 0.0
-        assert res.T_zam_szacunkowy is True
-        assert res.T_zam_uzyte_C == -0.6  # fallback bez wody
+
+        assert res.Q_total_kJ == pytest.approx(555.2)
 
     def test_masa_zero(self, szynka):
         inputs = FreezingInputs(masa_kg=0.0, T_pocz_C=5.0, T_konc_C=-18.0, czas_h=5.0)

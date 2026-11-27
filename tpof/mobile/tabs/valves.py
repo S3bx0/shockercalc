@@ -34,7 +34,7 @@ class ValvesTabController(
         show_message: Callable[[str], None],
         log_event: Callable[[str, Mapping[str, object] | None], None],
         record_exception: Callable[[BaseException, str], None],
-        can_calculate: Callable[[], bool],
+        can_calculate: Callable[[Callable[[], None]], bool],
         on_access_denied: Callable[[], None],
         on_buy: Callable[[], None],
         on_watch: Callable[[], None],

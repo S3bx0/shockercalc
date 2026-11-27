@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
+
+import pytest
 
 from tpof.mobile.entitlements import (
     MODULE_VALVES,
@@ -144,6 +147,31 @@ def test_valves_calculation_uses_one_pending_token(tmp_path):
 
     assert controller.valve_module_available() is False
     assert messages == ["Zawory zablokowane."]
+
+
+@pytest.mark.parametrize("calculator", ["freezing", "valves"])
+def test_token_is_charged_only_after_result_publication(tmp_path, calculator):
+    controller, entitlements, *_rest = _controller(tmp_path)
+    assert entitlements.grant_reward_for_ad()
+    if calculator == "freezing":
+        authorize = partial(controller.ensure_product_access, "Mięso", "Wieprzowina")
+    else:
+        authorize = controller.valve_module_available
+
+    def failed_publication():
+        raise RuntimeError("result view failed")
+
+    with pytest.raises(RuntimeError, match="result view failed"):
+        authorize(failed_publication)
+    assert entitlements.reward_tokens() == 1
+
+    balances = []
+    assert authorize(lambda: balances.append(entitlements.reward_tokens()))
+    assert balances == [1]
+    assert entitlements.reward_tokens() == 0
+
+    assert authorize(lambda: balances.append(-1)) is False
+    assert balances == [1]
 
 
 def test_refresh_syncs_owned_valves_module_and_lock_view(tmp_path):

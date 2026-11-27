@@ -62,35 +62,51 @@ class RewardedAccessController:
         self._refresh_valve_lock_view = refresh_valve_lock_view
         self._show_message = show_message
 
-    def valve_module_available(self) -> bool:
-        """Allow a valves calculation through ownership or one reward token."""
+    def valve_module_available(self, publish_result: Callable[[], None] | None = None) -> bool:
+        """Publish an authorized valves result before spending its reward token."""
         self.refresh_module_valves_status()
         pro = self._get_pro_no_ads()
         if self._entitlements.has_module(MODULE_VALVES, pro):
-            return True
+            return self._publish_calculation(publish_result)
         self.credit_pending_reward_tokens()
-        if self._entitlements.try_unlock_module_with_token(MODULE_VALVES, pro):
-            return True
+        if self._entitlements.reward_tokens() > 0:
+            return self._publish_calculation(publish_result, spend_token=True)
         self._show_message(self._translate("valve_locked_hint"))
         return False
 
-    def ensure_product_access(self, category: str, product_name: str) -> bool:
-        """Allow a locked refrigeration product through one reward token."""
+    def ensure_product_access(
+        self,
+        category: str,
+        product_name: str,
+        publish_result: Callable[[], None] | None = None,
+    ) -> bool:
+        """Publish an authorized product result before spending its reward token."""
         pro = self._get_pro_no_ads()
         if self._entitlements.is_unlocked(pro):
-            return True
+            return self._publish_calculation(publish_result)
         products = self._get_products(category)
         try:
             index = products.index(product_name)
         except ValueError:
             index = FREE_PRODUCTS_PER_CATEGORY
         if self._entitlements.is_product_allowed(index, pro):
-            return True
+            return self._publish_calculation(publish_result)
         self.credit_pending_reward_tokens()
-        if self._entitlements.try_unlock_product_with_token(index, pro):
-            return True
+        if self._entitlements.reward_tokens() > 0:
+            return self._publish_calculation(publish_result, spend_token=True)
         self.offer_reward_ad()
         return False
+
+    def _publish_calculation(
+        self,
+        publish_result: Callable[[], None] | None,
+        *,
+        spend_token: bool = False,
+    ) -> bool:
+        # Publication and token accounting run synchronously on the Kivy UI thread.
+        if publish_result is not None:
+            publish_result()
+        return self._entitlements.consume_reward_token() if spend_token else True
 
     def refresh_module_valves_status(self) -> None:
         """Synchronize the locally cached module state with Google Play."""

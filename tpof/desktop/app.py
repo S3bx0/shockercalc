@@ -71,6 +71,7 @@ class FreezingCalculatorApp:
         self.current_image_path: pathlib.Path | None = None
         self.current_photo: ImageTk.PhotoImage | None = None
         self.last_results: FreezingResults | None = None
+        self._last_calculation_form: tuple[str, ...] | None = None
         self._icon_photo: ImageTk.PhotoImage | None = None
         self._logo_photo: ImageTk.PhotoImage | None = None
 
@@ -661,7 +662,19 @@ class FreezingCalculatorApp:
 
     # ====================================================== Calculations ===
 
+    def _calculation_form(self) -> tuple[str, ...]:
+        return (
+            self.category_var.get(),
+            self.product_var.get(),
+            self.mass_unit_var.get(),
+            self._get_entry_value(self.mass_entry).strip(),
+            self._get_entry_value(self.start_temp_entry).strip(),
+            self._get_entry_value(self.end_temp_entry).strip(),
+            self._get_entry_value(self.time_entry).strip(),
+        )
+
     def calculate(self) -> None:
+        self.last_results = None
         try:
             inputs = self._read_inputs()
             if inputs is None:
@@ -679,9 +692,10 @@ class FreezingCalculatorApp:
                 return
 
             results = calculate_freezing(inputs, product)
-            self.last_results = results
             self._display_results(results)
             self._update_meter(results)
+            self._last_calculation_form = self._calculation_form()
+            self.last_results = results
             self._set_status(
                 f"Obliczono: {product_name} • Q={results.Q_total_kJ/1000:.2f} MJ • "
                 f"P={results.P_total_kW:.2f} kW",
@@ -862,8 +876,9 @@ class FreezingCalculatorApp:
     # ============================================================= PDF ===
 
     def generate_pdf(self) -> None:
-        if self.last_results is None:
-            messagebox.showerror("Błąd", "Najpierw wykonaj obliczenia.")
+        results = self.last_results
+        if results is None or self._calculation_form() != self._last_calculation_form:
+            messagebox.showerror("Błąd", "Najpierw wykonaj obliczenia dla aktualnych danych.")
             return
 
         desktop = pathlib.Path(os.path.expanduser("~")) / "Desktop"
@@ -885,7 +900,7 @@ class FreezingCalculatorApp:
 
         try:
             pdf_bytes = build_pdf(
-                results=self.last_results,
+                results=results,
                 font_path=FONT_PATH,
                 product_image_path=self.current_image_path,
                 watermark_image_path=WATERMARK_PATH if WATERMARK_PATH.exists() else None,

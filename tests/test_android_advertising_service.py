@@ -85,3 +85,48 @@ def test_advertising_service_preserves_pro_and_lifecycle_contract():
     assert "bannerAdView.pause();" in service
     assert "void onDestroy()" in service
     assert "hideBanner();" in service
+
+
+def _method(source: str, name: str, following: str) -> str:
+    _, marker, remainder = source.partition(name)
+    assert marker, f"Expected method {name}"
+    return remainder.split(following, 1)[0]
+
+
+def test_billing_rechecks_ump_when_cached_pro_becomes_free():
+    activity = _compact(ACTIVITY)
+    billing = _method(activity, "private BillingService billing()", "private ")
+    ads = _method(activity, "private AdvertisingService advertising()", "private ")
+
+    assert "initializeAds(); advertising().updateForProStatus();" in billing
+    assert "privacyConsentService != null && privacyConsentService.canRequestAds()" in ads
+
+
+def test_ad_requests_and_reward_display_share_the_live_ump_gate():
+    service = _compact(SERVICE)
+
+    assert "consentProvider.getAsBoolean()" in service
+    assert "adsInitialized && isAdRequestAllowed()" in service
+    for entry, end, request in (
+        ("private void attachBanner()", "private void hideBanner()", "bannerAdView.loadAd("),
+        ("private void loadRewardedAd()", "boolean isRewardedAdReady()", "RewardedAd.load("),
+        ("void showRewardedAd()", "private void grantRewardToken()", "ad.show("),
+        ("void onResume()", "void onPause()", "bannerAdView.resume()"),
+    ):
+        method = _method(service, entry, end)
+        assert method.index("canLoadAds()") < method.index(request)
+
+    start = _method(service, "void startMobileAdsSdk()", "private void attachBanner()")
+    assert start.count("isAdRequestAllowed()") == 2
+    assert "if (adsInitializing)" in start
+    assert "return canLoadAds() && rewardedAd != null;" in service
+
+
+def test_ads_loaded_under_old_privacy_settings_cannot_be_used():
+    service = _compact(SERVICE)
+    reset = _method(service, "void onConsentChanged()", "void updateForProStatus()")
+    load = _method(service, "private void loadRewardedAd()", "boolean isRewardedAdReady()")
+
+    assert reset.index("clearAds();") < reset.index("startMobileAdsSdk();")
+    assert "requestGeneration != rewardedGeneration" in load
+    assert load.index("if (canLoadAds())") < load.index("rewardedAd = ad;")

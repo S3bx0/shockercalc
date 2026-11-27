@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from math import isfinite
 from typing import Any, Protocol, cast
 
 from tpof.core import (
     FreezingInputs,
     FreezingResults,
+    MissingThermalDataError,
     Product,
     calculate_freezing,
     find_product,
@@ -46,8 +48,10 @@ class FreezingCalculationWorkflowMixin:
     _announce_result: Callable[[str], bool]
     _log_event: Callable[[str, Mapping[str, object] | None], None]
     _record_exception: Callable[[BaseException, str], None]
-    _ensure_product_access: Callable[[str, str], bool]
+    _ensure_product_access: Callable[[str, str, Callable[[], None]], bool]
     _is_custom_product: Callable[[str, str], bool]
+    clear_results: Callable[[], None]
+    invalidate_results: Callable[..., None]
 
     selected_category: str | None
     selected_product: str | None
@@ -70,7 +74,10 @@ class FreezingCalculationWorkflowMixin:
             self._mark_field_error(field, None)
             raise ValueError(self._translate("invalid_field", name=name))
         try:
-            return float(raw.replace(",", "."))
+            value = float(raw.replace(",", "."))
+            if not isfinite(value):
+                raise ValueError("Non-finite value")
+            return value
         except (TypeError, ValueError, AttributeError) as exc:
             message = self._translate("invalid_field", name=name)
             self._mark_field_error(field, message)
@@ -135,6 +142,7 @@ class FreezingCalculationWorkflowMixin:
 
         if self.view is None:
             return False
+        self.invalidate_results()
         self.clear_validation()
         self._log_event("calculation_started", {"calculator": "freezing"})
         try:
@@ -158,12 +166,6 @@ class FreezingCalculationWorkflowMixin:
                 self.view.product_error_line.opacity = 1
                 self._show_message(self._translate("missing_product_error"))
                 return False
-            if not self._ensure_product_access(
-                self.selected_category,
-                self.selected_product,
-            ):
-                return False
-
             mass = self._parse_required_field(
                 self.view.mass_input,
                 "field_mass",
@@ -224,8 +226,14 @@ class FreezingCalculationWorkflowMixin:
                 czas_h=time_h,
             )
             results = calculate_freezing(inputs, product)
+            if not self._ensure_product_access(
+                self.selected_category,
+                self.selected_product,
+                lambda: cast(_FreezingResultsPresenter, self).render_results(results),
+            ):
+                self.clear_results()
+                return False
             self.last_results = results
-            cast(_FreezingResultsPresenter, self).render_results(results)
             self._announce_result(self.view.total_label.text)
             self._log_event(
                 "calculation_finished",
@@ -239,10 +247,17 @@ class FreezingCalculationWorkflowMixin:
                 },
             )
             return True
+        except MissingThermalDataError as exc:
+            self._show_message(
+                self._translate("missing_thermal_data", parameters=", ".join(exc.fields))
+            )
+            return False
         except ValueError as exc:
+            self.clear_results()
             self._show_message(str(exc))
             return False
         except Exception as exc:  # pragma: no cover - UI safety net
+            self.clear_results()
             self._record_exception(exc, "calculate_freezing")
             log.exception("Freezing calculation failed")
             self._show_message(self._translate("calc_error", error=exc))

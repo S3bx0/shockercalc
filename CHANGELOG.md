@@ -6,6 +6,22 @@ wersjonowanie wg [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.17] - 2026-11-27
+
+### Naprawiono
+
+- Kalkulator chłodniczy zgłasza brak poprawnych danych cieplnych potrzebnych
+  do wyliczenia wyniku. Kalkulator zaworów sprawdza każdy wymiar komory.
+- Po zmianie danych wejściowych trzeba ponownie obliczyć wynik przed eksportem.
+  Nazwy własnych produktów z separatorami nie blokują zapisu PDF na Androidzie.
+- Token jest rozliczany po zweryfikowaniu danych, obliczeniu i wyświetleniu
+  wyniku. Nieudane przeliczenie zachowuje token.
+- Banery i reklamy z nagrodą sprawdzają aktualny stan zgody UMP także przy
+  przejściu z PRO na wersję darmową.
+- Zaktualizowano certifi do 2026.11.20 i dodano kontrolę zestawu CA w pakiecie.
+
+## [1.5.16] - 2026-11-26
+
 ### Naprawiono
 
 - Poprawiono inicjalizację Android SDK w CI przy pustym lub niepełnym cache.

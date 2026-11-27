@@ -1,4 +1,5 @@
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 
@@ -252,6 +253,11 @@ def _controller(*, access=True, display_product=lambda name: name):
         )
         return f"{key}({values})" if values else key
 
+    def ensure_product_access(_category, _name, publish_result):
+        if access:
+            publish_result()
+        return access
+
     controller = FreezingTabController(
         catalog={"Mieso": [product]},
         categories=["Mieso"],
@@ -277,7 +283,7 @@ def _controller(*, access=True, display_product=lambda name: name):
         record_exception=lambda exc, context: state["exceptions"].append(
             (exc, context)
         ),
-        ensure_product_access=lambda _category, _name: access,
+        ensure_product_access=ensure_product_access,
         is_product_selectable=lambda _index: True,
         recent_products=lambda _category, _names: (),
         add_recent_product=lambda category, name: state["recent"].append(
@@ -409,6 +415,58 @@ def test_freezing_controller_rejects_missing_selection():
     assert view.product_error_line.opacity == 1
     assert view.scroll.scroll_y == 1
     assert state["messages"][-1] == "pick_product_error"
+
+
+def test_invalid_freezing_input_does_not_request_paid_access():
+    controller, _state = _controller()
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    access_requests = []
+    controller._ensure_product_access = lambda *args: access_requests.append(args) or True
+    controller.view.mass_input.text = ""
+
+    assert controller.calculate() is False
+    assert access_requests == []
+
+
+def test_selecting_another_product_clears_the_exportable_result():
+    controller, _state = _controller()
+    products = controller._catalog["Mieso"]
+    products.append(replace(products[0], nazwa="Kurczak"))
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    assert controller.calculate()
+
+    controller.select_product("Kurczak")
+
+    assert controller.last_results is None
+    assert controller.view.total_label.text == controller.total_text()
+
+
+def test_failed_retry_clears_the_exportable_result():
+    controller, _state = _controller()
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    assert controller.calculate()
+    controller.view.mass_input.text = ""
+
+    assert controller.calculate() is False
+    assert controller.last_results is None
+
+
+def test_missing_thermal_data_shows_a_message_before_paid_access():
+    controller, state = _controller()
+    products = controller._catalog["Mieso"]
+    products[0] = replace(products[0], c1=None)
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    access_requests = []
+    controller._ensure_product_access = lambda *args: access_requests.append(args) or True
+
+    assert controller.calculate() is False
+    assert controller.last_results is None
+    assert state["messages"][-1] == "missing_thermal_data(parameters=c1)"
+    assert access_requests == []
 
 
 def test_freezing_controller_rejects_temperature_below_absolute_zero():

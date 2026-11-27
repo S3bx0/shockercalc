@@ -55,11 +55,15 @@ class FreezingResultsPresentationMixin:
             except Exception:  # pragma: no cover - cosmetic only
                 pass
 
-    def reset_inputs(self) -> None:
+    def invalidate_results(self, *_args: object) -> None:
+        """Discard the previous calculation when its inputs change."""
+        if self.last_results is not None:
+            self.clear_results()
+
+    def clear_results(self) -> None:
+        self.last_results = None
         if self.view is None:
             return
-        for field in self.view.input_fields:
-            field.text = ""
         self.view.total_label.text = self.total_text()
         for key, stage in self.view.stages.items():
             stage.bar.value = 0
@@ -68,5 +72,10 @@ class FreezingResultsPresentationMixin:
             # guarantees an empty bar; render_results restores its stage color.
             stage.bar.color = (*STAGE_COLORS[key][:3], 0)
             stage.value_label.text = "—"
-        self.last_results = None
+
+    def reset_inputs(self) -> None:
+        if self.view is not None:
+            for field in self.view.input_fields:
+                field.text = ""
+        self.clear_results()
         self.clear_validation()

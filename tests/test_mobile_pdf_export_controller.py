@@ -111,6 +111,16 @@ def test_export_writes_and_shares_pdf(tmp_path):
     assert state["exceptions"] == []
 
 
+def test_export_uses_safe_filename_for_custom_product(tmp_path):
+    state = _controller(tmp_path, results=_Results("Lody / wanilia"))
+
+    written = state["controller"].export()
+
+    assert written == tmp_path / "RefrigerationCalc_Lody_wanilia_20260727_123456.pdf"
+    assert written.read_bytes() == b"%PDF-test"
+    assert state["shares"][0][0] == str(written)
+
+
 def test_export_reports_saved_path_when_native_share_is_unavailable(tmp_path):
     state = _controller(
         tmp_path,

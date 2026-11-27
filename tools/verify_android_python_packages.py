@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import re
 import tarfile
 import zipfile
+from collections.abc import Collection
 from pathlib import Path
 
 EXPECTED_PILLOW_VERSION = "13.0.0"
@@ -18,9 +20,16 @@ REQUIRED_PILLOW_RUNTIME = (
     "PIL/_imaging.so",
     "PIL/_imagingft.so",
 )
+EXPECTED_CERTIFI_VERSION = "2026.11.20"
+# SHA-256 of certifi/cacert.pem from the PyPI wheel for this version.
+EXPECTED_CERTIFI_CA_SHA256 = "bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1"
+CERTIFI_DIST_INFO = re.compile(
+    r"_python_bundle/site-packages/certifi-([^/]+)\.dist-info/METADATA"
+)
+CERTIFI_CA_BUNDLE = "_python_bundle/site-packages/certifi/cacert.pem"
 
 
-def _python_bundle_members(package_path: Path) -> set[str]:
+def _python_bundle_payload(package_path: Path) -> bytes:
     with zipfile.ZipFile(package_path) as package:
         bundle_name = next(
             (name for name in package.namelist() if name.endswith("libpybundle.so")),
@@ -28,22 +37,12 @@ def _python_bundle_members(package_path: Path) -> set[str]:
         )
         if bundle_name is None:
             raise ValueError(f"{package_path}: missing libpybundle.so")
-        payload = package.read(bundle_name)
-
-    with tarfile.open(fileobj=io.BytesIO(payload), mode="r:*") as bundle:
-        return {
-            member.name.removeprefix("./")
-            for member in bundle.getmembers()
-            if member.isfile()
-        }
+        return package.read(bundle_name)
 
 
-def verify_python_packages(
-    package_path: Path, expected_pillow: str = EXPECTED_PILLOW_VERSION
+def _verify_pillow(
+    package_path: Path, members: Collection[str], expected_pillow: str
 ) -> set[str]:
-    """Return embedded Pillow versions or raise for stale/incomplete payloads."""
-
-    members = _python_bundle_members(package_path)
     versions = {
         match.group(1)
         for name in members
@@ -67,6 +66,46 @@ def verify_python_packages(
     return versions
 
 
+def _verify_certifi(
+    package_path: Path, bundle: tarfile.TarFile, members: dict[str, tarfile.TarInfo]
+) -> None:
+    versions = {
+        match.group(1)
+        for name in members
+        if (match := CERTIFI_DIST_INFO.fullmatch(name)) is not None
+    }
+    if versions != {EXPECTED_CERTIFI_VERSION}:
+        found = ", ".join(sorted(versions)) or "none"
+        raise ValueError(
+            f"{package_path}: expected certifi {EXPECTED_CERTIFI_VERSION}, found {found}"
+        )
+
+    ca_member = members.get(CERTIFI_CA_BUNDLE)
+    ca_bundle = bundle.extractfile(ca_member) if ca_member is not None else None
+    if ca_bundle is None:
+        raise ValueError(f"{package_path}: missing certifi CA bundle")
+    with ca_bundle:
+        digest = hashlib.sha256(ca_bundle.read()).hexdigest()
+    if digest != EXPECTED_CERTIFI_CA_SHA256:
+        raise ValueError(f"{package_path}: certifi CA bundle SHA-256 mismatch: {digest}")
+
+
+def verify_python_packages(
+    package_path: Path, expected_pillow: str = EXPECTED_PILLOW_VERSION
+) -> set[str]:
+    """Verify Pillow and certifi in the bundle, then return the Pillow versions."""
+    payload = _python_bundle_payload(package_path)
+    with tarfile.open(fileobj=io.BytesIO(payload), mode="r:*") as bundle:
+        members = {
+            member.name.removeprefix("./"): member
+            for member in bundle.getmembers()
+            if member.isfile()
+        }
+        versions = _verify_pillow(package_path, members.keys(), expected_pillow)
+        _verify_certifi(package_path, bundle, members)
+    return versions
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("package", type=Path)
@@ -76,6 +115,7 @@ def main() -> int:
     versions = verify_python_packages(args.package, args.pillow_version)
     print(f"Python bundle verified: {args.package}")
     print(f"  Pillow: {', '.join(sorted(versions))}")
+    print(f"  certifi: {EXPECTED_CERTIFI_VERSION} (CA bundle SHA-256 verified)")
     return 0
 
 
