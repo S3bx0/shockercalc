@@ -32,6 +32,7 @@ _LABELS = {
         "compare": "Porównanie wyników",
         "summary_a": "Wyniki wariantu A",
         "clone": "Utwórz B z A",
+        "edit_b": "Edytuj zapisany B",
         "clone_again": "Przelicz B z A",
         "export": "Eksportuj PDF",
         "back": "Wróć do zleceń",
@@ -67,6 +68,7 @@ _LABELS = {
         "compare": "Compare results",
         "summary_a": "Variant A results",
         "clone": "Create B from A",
+        "edit_b": "Edit saved B",
         "clone_again": "Recalculate B from A",
         "export": "Export PDF",
         "back": "Back to jobs",
@@ -272,6 +274,7 @@ class OfflineJobsView:
         *,
         on_back: Callable[[], None],
         on_clone: Callable[[CoolingJob], None],
+        on_edit_b: Callable[[CoolingJob], None],
         on_export: Callable[[CoolingJob], object],
     ) -> None:
         language = self._language()
@@ -282,15 +285,20 @@ class OfflineJobsView:
         content.add_widget(self._label(job.title, strong=True))
         content.add_widget(self._label(labels["a_and_b" if has_b else "a_only"]))
 
-        def clone() -> None:
+        def start_variant(callback: Callable[[CoolingJob], None]) -> None:
             self.close()
-            on_clone(job)
+            callback(job)
 
         def back() -> None:
             self.close()
             on_back()
 
-        content.add_widget(self._button(labels["clone_again" if has_b else "clone"], clone))
+        clone = partial(start_variant, on_clone)
+        if has_b:
+            content.add_widget(self._button(labels["edit_b"], partial(start_variant, on_edit_b)))
+            content.add_widget(self._button(labels["clone_again"], clone, "muted"))
+        else:
+            content.add_widget(self._button(labels["clone"], clone))
         content.add_widget(self._button(labels["export"], lambda: on_export(job), "muted"))
         content.add_widget(self._label(labels["compare" if has_b else "summary_a"], strong=True))
         if comparison.process_times_note:

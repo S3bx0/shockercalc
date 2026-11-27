@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Literal
 
 from tpof.core import FreezingResults
 from tpof.mobile.offline_jobs import CoolingSnapshot
@@ -41,9 +42,12 @@ class FreezingJobDraftMixin:
     _form_before_job: _CalculationForm | None = None
     _job_seed: CoolingSnapshot | None = None
     _job_title: str | None = None
+    _job_source_variant: Literal["A", "B"] | None = None
     _calculated_at: datetime | None = None
 
-    def begin_job_variant(self, title: str, seed: CoolingSnapshot) -> None:
+    def begin_job_variant(
+        self, title: str, seed: CoolingSnapshot, *, source_variant: Literal["A", "B"] = "A",
+    ) -> None:
         view = self.view
         if view is None:
             return
@@ -57,6 +61,7 @@ class FreezingJobDraftMixin:
         )
         self._job_title = title
         self._job_seed = seed
+        self._job_source_variant = source_variant
         product = seed.product
         inputs = seed.inputs
         mass = inputs.masa_kg / 1000 if seed.mass_unit == "t" else inputs.masa_kg
@@ -75,6 +80,7 @@ class FreezingJobDraftMixin:
         self._form_before_job = None
         self._job_seed = None
         self._job_title = None
+        self._job_source_variant = None
         self._set_job_form(form)
 
     def _set_job_form(self, form: _CalculationForm) -> None:
@@ -126,10 +132,16 @@ class FreezingJobDraftMixin:
             return
         drafting = self._job_title is not None
         view.job_open_button.text = self._translate("job_cancel_b" if drafting else "jobs")
-        view.job_save_button.text = self._translate("job_save_b" if drafting else "job_save_a")
+        if self._job_source_variant == "B":
+            save_key = "job_save_b_changes"
+        else:
+            save_key = "job_save_b" if drafting else "job_save_a"
+        view.job_save_button.text = self._translate(save_key)
         view.job_save_button.disabled = self.last_results is None
         view.job_draft_label.text = (
             self._translate("job_draft_title", title=self._job_title) if drafting else ""
         )
         if self._job_seed is not None:
-            view.job_draft_label.text += "\n" + self._translate("job_saved_product")
+            view.job_draft_label.text += "\n" + self._translate(
+                "job_saved_product", variant=self._job_source_variant,
+            )

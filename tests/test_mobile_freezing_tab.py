@@ -474,28 +474,30 @@ def test_failed_variant_retry_cannot_be_saved():
     assert controller.snapshot_for_job() is None
 
 
+class _JobsView:
+    def open_new(self, _snapshot, *, on_save):
+        self.save_title = on_save
+
+    def open_list(self, jobs, *, on_open, unreadable_ids):
+        self.jobs = jobs
+        self.open_job = on_open
+        assert unreadable_ids == ()
+
+    def open_detail(self, job, *, on_back, on_clone, on_export, on_edit_b=None):
+        self.job = job
+        self.back = on_back
+        self.clone = lambda: on_clone(job)
+        self.export = lambda: on_export(job)
+        self.edit_b = None if on_edit_b is None else lambda: on_edit_b(job)
+
+
 def test_jobs_flow_saves_a_and_b_and_exports_the_saved_job(tmp_path):
     from tpof.mobile.offline_jobs import CoolingJobStore
     from tpof.mobile.offline_jobs_controller import OfflineJobsController
 
-    class JobsView:
-        def open_new(self, _snapshot, *, on_save):
-            self.save_title = on_save
-
-        def open_list(self, jobs, *, on_open, unreadable_ids):
-            self.jobs = jobs
-            self.open_job = on_open
-            assert unreadable_ids == ()
-
-        def open_detail(self, job, *, on_back, on_clone, on_export):
-            self.job = job
-            self.back = on_back
-            self.clone = lambda: on_clone(job)
-            self.export = lambda: on_export(job)
-
     calculator, _state = _controller()
     assert calculator.view is not None
-    view = JobsView()
+    view = _JobsView()
     messages = []
     exports = []
 
@@ -534,6 +536,168 @@ def test_jobs_flow_saves_a_and_b_and_exports_the_saved_job(tmp_path):
     assert view.job == saved_job
     view.export()
     assert exports == [CoolingJobStore(tmp_path).load(saved_job.id)]
+
+
+def _saved_job_session(tmp_path):
+    from tpof.core import FreezingInputs, calculate_freezing
+    from tpof.mobile.offline_jobs import CoolingJobStore, CoolingSnapshot
+    from tpof.mobile.offline_jobs_controller import OfflineJobsController
+
+    calculator, _state = _controller()
+    assert calculator.view is not None
+    calculator.select_category("Mieso")
+    calculator.select_product("Szynka")
+    assert calculator.calculate()
+    variant_a = calculator.snapshot_for_job()
+    assert variant_a is not None
+    variant_b_product = replace(variant_a.product, nazwa="Łopatka", c1=3.7)
+    variant_b_results = calculate_freezing(
+        FreezingInputs(masa_kg=1500, T_pocz_C=7, T_konc_C=-24, czas_h=36),
+        variant_b_product,
+    )
+    variant_b = CoolingSnapshot.from_results(variant_b_results, source="custom", mass_unit="t")
+    store = CoolingJobStore(tmp_path)
+    job = store.create("Komora 2", variant_a)
+    view = _JobsView()
+    messages, exports = [], []
+    job_controller = OfflineJobsController(
+        store=store, view=view, calculator=calculator, translate=lambda key: key,
+        show_message=messages.append, export=exports.append,
+    )
+    job_controller.open_jobs()
+    view.open_job(view.jobs[0])
+    return calculator, store, job, variant_b, view, job_controller, messages, exports
+
+
+def test_edit_saved_b_seeds_its_product_units_and_replaces_only_b(tmp_path):
+    calculator, store, job, variant_b, view, jobs, _messages, exports = _saved_job_session(tmp_path)
+    assert calculator.view is not None
+    ordinary_result = calculator.last_results
+    ordinary_time = calculator._calculated_at
+    assert view.edit_b is not None
+    view.edit_b()  # Even a stale callback for an A-only job must leave the form alone.
+    assert calculator.last_results == ordinary_result
+
+    old_b = store.save_b(job.id, variant_b)
+    jobs.open_jobs()
+    view.open_job(view.jobs[0])
+    assert view.edit_b is not None
+
+    view.edit_b()
+    assert calculator.selected_product == "Łopatka"
+    assert calculator.mass_unit == "t"
+    assert float(calculator.view.mass_input.text) == 1.5
+    assert float(calculator.view.temp_start_input.text) == 7
+    assert float(calculator.view.temp_end_input.text) == -24
+    assert float(calculator.view.time_input.text) == 36
+    assert calculator.snapshot_for_job() is None
+    assert calculator.view.job_save_button.disabled
+    assert calculator.view.job_save_button.text == "job_save_b_changes"
+    assert "job_saved_product(variant=B)" in calculator.view.job_draft_label.text
+
+    calculator.view.time_input.text = "40"
+    view.clone()  # A duplicate action during the active edit must not re-seed it.
+    assert calculator.view.time_input.text == "40"
+    assert calculator.calculate()
+    jobs.save_calculation()
+
+    saved = type(store)(tmp_path).load(job.id)
+    assert saved.variant_a == old_b.variant_a
+    assert saved.variant_b is not None and saved.variant_b.id != variant_b.id
+    assert saved.variant_b.inputs.czas_h == 40
+    assert saved.variant_b.product == variant_b.product
+    assert saved.variant_b.source == "custom"
+    assert saved.variant_b.mass_unit == "t"
+    assert calculator.selected_product == "Szynka"
+    assert calculator.mass_unit == "kg"
+    assert calculator.last_results == ordinary_result
+    assert calculator._calculated_at == ordinary_time
+    view.export()
+    assert exports == [saved]
+
+    view.clone()
+    assert calculator.selected_product == "Szynka"
+    assert float(calculator.view.time_input.text) == old_b.variant_a.inputs.czas_h
+
+
+def test_cancel_edit_b_and_restart_keep_previous_saved_variants(tmp_path):
+    from tpof.mobile.offline_jobs import CoolingJobStore
+    from tpof.mobile.offline_jobs_controller import OfflineJobsController
+
+    calculator, store, job, variant_b, view, jobs, messages, _exports = _saved_job_session(tmp_path)
+    saved = store.save_b(job.id, variant_b)
+    jobs.open_jobs()
+    view.open_job(view.jobs[0])
+    assert view.edit_b is not None
+    view.edit_b()
+    assert calculator.view is not None
+
+    calculator._ensure_product_access = lambda *_args: False
+    calculator.view.time_input.text = "50"
+    assert not calculator.calculate()
+    calculator.select_product("Szynka")
+    assert calculator.view.job_save_button.text == "job_save_b_changes"
+    assert "job_saved_product" not in calculator.view.job_draft_label.text
+    jobs.save_calculation()
+    assert messages == ["job_calculate_first"]
+    jobs.open_jobs()  # The calculator's Cancel B action.
+
+    assert view.job == saved
+    assert calculator.selected_product == "Szynka"
+    assert calculator.mass_unit == "kg"
+
+    view.edit_b()
+    calculator.view.time_input.text = "54"
+    fresh_calculator, _state = _controller()
+    fresh_view = _JobsView()
+    restarted = OfflineJobsController(
+        store=CoolingJobStore(tmp_path), view=fresh_view, calculator=fresh_calculator,
+        translate=lambda key: key, show_message=messages.append, export=lambda _job: None,
+    )
+    restarted.open_jobs()
+    fresh_view.open_job(fresh_view.jobs[0])
+
+    assert fresh_view.job == saved
+
+
+def test_edit_b_save_failure_keeps_draft_for_retry_without_new_access(tmp_path, monkeypatch):
+    from tpof.mobile.offline_jobs import CoolingJobError
+
+    calculator, store, job, variant_b, view, jobs, messages, _exports = _saved_job_session(tmp_path)
+    saved = store.save_b(job.id, variant_b)
+    jobs.open_jobs()
+    view.open_job(view.jobs[0])
+    assert view.edit_b is not None
+    view.edit_b()
+    assert calculator.view is not None
+    assert calculator.snapshot_for_job() is None
+    access_requests = []
+
+    def grant_access(category, name, publish):
+        access_requests.append((category, name))
+        publish()
+        return True
+
+    def fail_save(*_args):
+        raise CoolingJobError("Storage unavailable")
+
+    calculator._ensure_product_access = grant_access
+    calculator.view.time_input.text = "42"
+    assert calculator.calculate()
+    with monkeypatch.context() as failed_save:
+        failed_save.setattr(store, "save_b", fail_save)
+        jobs.save_calculation()
+
+    assert messages == ["job_save_failed"]
+    assert type(store)(tmp_path).load(job.id) == saved
+    assert calculator.selected_product == "Łopatka"
+    assert not calculator.view.job_save_button.disabled
+    assert access_requests == [("Mieso", "Łopatka")]
+
+    jobs.save_calculation()
+    assert access_requests == [("Mieso", "Łopatka")]
+    assert store.load(job.id).variant_b.inputs.czas_h == 42
+    assert calculator.selected_product == "Szynka"
 
 
 def test_freezing_controller_converts_tonnes_to_kilograms():

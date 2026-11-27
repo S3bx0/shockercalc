@@ -1,8 +1,13 @@
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
 
 from tpof.core.models import FreezingInputs, FreezingResults, Product
-from tpof.mobile.offline_jobs import CoolingSnapshot
-from tpof.mobile.offline_jobs_view import _input_rows
+from tpof.mobile.offline_jobs import CoolingJob, CoolingSnapshot
+from tpof.mobile.offline_jobs_view import OfflineJobsView, _input_rows
 
 
 def _result() -> FreezingResults:
@@ -60,3 +65,84 @@ def test_input_comparison_reports_product_change_without_exposing_thermal_data()
     ]
     assert (rows[0].a, rows[0].b, rows[0].changed) == ("Jabłka", "Jabłka", True)
     assert all(row.b is None and not row.changed for row in _input_rows(a, None, "en"))
+
+
+@dataclass
+class _Action:
+    title: str
+    press: Callable[[], object]
+    variant: str = "primary"
+
+
+@pytest.mark.parametrize(
+    ("language", "has_b", "expected_actions", "expected_events"),
+    [
+        (
+            "pl",
+            False,
+            [("Utwórz B z A", "primary"), ("Eksportuj PDF", "muted")],
+            ["close", "clone", "export"],
+        ),
+        (
+            "pl",
+            True,
+            [
+                ("Edytuj zapisany B", "primary"),
+                ("Przelicz B z A", "muted"),
+                ("Eksportuj PDF", "muted"),
+            ],
+            ["close", "edit", "close", "clone", "export"],
+        ),
+        (
+            "en",
+            True,
+            [
+                ("Edit saved B", "primary"),
+                ("Recalculate B from A", "muted"),
+                ("Export PDF", "muted"),
+            ],
+            ["close", "edit", "close", "clone", "export"],
+        ),
+    ],
+)
+def test_detail_opens_the_selected_variant_action(
+    monkeypatch,
+    language,
+    has_b,
+    expected_actions,
+    expected_events,
+):
+    a = CoolingSnapshot.from_results(_result(), source="catalog")
+    b = None
+    if has_b:
+        result_b = replace(a.results, inputs=replace(a.inputs, masa_kg=2000))
+        b = CoolingSnapshot.from_results(result_b, source="catalog")
+    timestamp = datetime(2026, 11, 27, tzinfo=timezone.utc)
+    job = CoolingJob("00000000-0000-0000-0000-000000000001", "Zlecenie", timestamp, timestamp, a, b)
+    view = OfflineJobsView(get_language=lambda: language)
+    widgets: list[object] = []
+    events: list[str] = []
+
+    monkeypatch.setattr(view, "_column", lambda **_: SimpleNamespace(add_widget=widgets.append))
+    monkeypatch.setattr(view, "_button", _Action)
+    for method in ("_label", "_result_row", "_paired_row", "_open"):
+        monkeypatch.setattr(view, method, lambda *_, **__: None)
+    monkeypatch.setattr(view, "close", lambda: events.append("close"))
+
+    def record(event: str, selected: CoolingJob) -> None:
+        assert selected is job
+        events.append(event)
+
+    view.open_detail(
+        job,
+        on_back=lambda: None,
+        on_clone=lambda selected: record("clone", selected),
+        on_edit_b=lambda selected: record("edit", selected),
+        on_export=lambda selected: record("export", selected),
+    )
+
+    actions = [widget for widget in widgets if isinstance(widget, _Action)]
+    assert [(action.title, action.variant) for action in actions] == expected_actions
+    for action in actions:
+        action.press()
+    assert events == expected_events
