@@ -23,6 +23,9 @@ from tpof.mobile.entitlements import FREE_PRODUCTS_PER_CATEGORY, Entitlements
 from tpof.mobile.form_interactions import FormInteractionController
 from tpof.mobile.layout import ResponsiveLayoutController
 from tpof.mobile.localization import LocalizationController
+from tpof.mobile.offline_jobs import CoolingJobStore
+from tpof.mobile.offline_jobs_controller import OfflineJobsController
+from tpof.mobile.offline_jobs_view import OfflineJobsView
 from tpof.mobile.paths import PROJECT_ROOT
 from tpof.mobile.pdf_export import PdfExportController
 from tpof.mobile.services.app_shortcuts import AppShortcutController
@@ -374,6 +377,19 @@ class AppControllerCompositionMixin:
             menu_text_color=self._theme_controller.menu_text_color,
             divider_color=lambda: self.theme_cls.divider_color,
             hints_enabled=lambda: self._form_interactions.hints_enabled,
+        )
+        self._offline_jobs = OfflineJobsController(
+            store=CoolingJobStore(),
+            view=OfflineJobsView(
+                style_button=self._theme_controller.style_button,
+                get_language=lambda: self._localization.language,
+            ),
+            calculator=self._freezing_tab_controller,
+            translate=self._t,
+            show_message=self._show_error,
+            export=lambda job: self._pdf_export.export_job(
+                job, language=self._localization.language,
+            ),
         )
         self._monetization = ProMonetizationController(
             is_android=IS_ANDROID,

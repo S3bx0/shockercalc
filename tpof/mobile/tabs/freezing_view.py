@@ -62,6 +62,9 @@ class FreezingTabView:
     clear_button: Any
     total_label: Any
     stages: dict[str, FreezingStageView]
+    job_open_button: Any
+    job_save_button: Any
+    job_draft_label: Any
 
     @property
     def input_fields(self) -> tuple[Any, ...]:
@@ -103,6 +106,18 @@ class FreezingTabViewCompositionMixin:
             size_hint_y=None,
         )
         content.bind(minimum_height=content.setter("height"))
+
+        job_open_button = MDRaisedButton(
+            size_hint=(1, None), _min_height=dp(48), text=self._translate("jobs"),
+        )
+        job_draft_label = MDLabel(size_hint_y=None, height=0)
+        job_draft_label.bind(width=lambda label, width: setattr(label, "text_size", (width, None)))
+        job_draft_label.bind(texture_size=lambda label, size: setattr(label, "height", size[1]))
+        jobs_start = MDBoxLayout(orientation="vertical", size_hint_y=None)
+        jobs_start.bind(minimum_height=jobs_start.setter("height"))
+        jobs_start.add_widget(job_open_button)
+        jobs_start.add_widget(job_draft_label)
+        content.add_widget(jobs_start)
 
         product_card = MDCard(
             orientation="vertical",
@@ -433,6 +448,10 @@ class FreezingTabViewCompositionMixin:
                 bar=bar,
             )
         content.add_widget(results_card)
+        job_save_button = MDRaisedButton(
+            size_hint=(1, None), _min_height=dp(48), text=self._translate("job_save_a"), disabled=True,
+        )
+        content.add_widget(job_save_button)
         scroll.add_widget(content)
         scroll.size_hint = (1, 1)
 
@@ -474,6 +493,9 @@ class FreezingTabViewCompositionMixin:
             clear_button=clear_button,
             total_label=total_label,
             stages=stages,
+            job_open_button=job_open_button,
+            job_save_button=job_save_button,
+            job_draft_label=job_draft_label,
         )
         self._bind_keyboard_scroll(self.view.input_fields, scroll)
         for field in self.view.input_fields:

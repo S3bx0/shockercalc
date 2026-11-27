@@ -39,6 +39,7 @@ class FreezingProductSelectionMixin:
     selected_product: str | None
     view: FreezingTabView | None
     invalidate_results: Callable[..., None]
+    _forget_job_product: Callable[[], bool]
 
     _category_menu: Any | None
     _product_dialog: Any | None
@@ -81,6 +82,7 @@ class FreezingProductSelectionMixin:
     def select_category(self, category: str) -> None:
         """Select a category and clear a stale product selection."""
 
+        self._forget_job_product()
         self.selected_category = category
         self.selected_product = None
         self.invalidate_results()
@@ -99,7 +101,7 @@ class FreezingProductSelectionMixin:
 
         if self.selected_category is None:
             return
-        if name != self.selected_product:
+        if self._forget_job_product() or name != self.selected_product:
             self.invalidate_results()
         self.selected_product = name
         self._add_recent_product(self.selected_category, name)

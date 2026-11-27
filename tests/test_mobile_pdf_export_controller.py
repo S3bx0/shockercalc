@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+from tpof.core import FreezingInputs, Product, calculate_freezing
+from tpof.mobile.offline_jobs import CoolingJobStore, CoolingSnapshot
 from tpof.mobile.pdf_export import PdfExportController
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,6 +137,36 @@ def test_export_reports_saved_path_when_native_share_is_unavailable(tmp_path):
         ("pdf_generated", {"calculator": "freezing"}),
     ]
     assert state["messages"] == [f"saved:{exported}"]
+
+
+def test_job_export_shares_one_saved_report_without_live_results(tmp_path, monkeypatch):
+    product = Product(nazwa="Jagody", kategoria="Owoce", c1=3.2, c2=1.7, T_zam=-2.0, L1=240.0)
+    store = CoolingJobStore(tmp_path / "jobs")
+    first = CoolingSnapshot.from_results(
+        calculate_freezing(FreezingInputs(100, 5, -18, 24), product), source="catalog",
+    )
+    second = CoolingSnapshot.from_results(
+        calculate_freezing(FreezingInputs(100, 5, -18, 48), product), source="catalog",
+    )
+    job = store.save_b(store.create("Zamówienie / jagody", first).id, second)
+    calls = []
+
+    def build_job_pdf(saved_job, *, language, exported_at):
+        calls.append((saved_job, language, exported_at))
+        return b"%PDF-job"
+
+    monkeypatch.setattr("tpof.mobile.offline_job_report.build_cooling_job_pdf", build_job_pdf)
+    state = _controller(tmp_path)
+
+    path = state["controller"].export_job(job, language="en")
+
+    assert path.parent == tmp_path
+    assert path.read_bytes() == b"%PDF-job"
+    assert [(saved, lang) for saved, lang, _date in calls] == [(job, "en")]
+    assert state["builder_calls"] == []
+    assert state["shares"] == [
+        (str(path), "application/pdf", "job_pdf_share_subject", "job_pdf_share_text")
+    ]
 
 
 def test_export_reports_unavailable_pdf_builder(tmp_path):

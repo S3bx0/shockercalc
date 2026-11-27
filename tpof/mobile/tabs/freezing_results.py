@@ -14,6 +14,7 @@ class FreezingResultsPresentationMixin:
 
     _translate: Callable[..., str]
     clear_validation: Callable[[], None]
+    refresh_job_actions: Callable[[], None]
 
     last_results: FreezingResults | None
     view: FreezingTabView | None
@@ -62,6 +63,7 @@ class FreezingResultsPresentationMixin:
 
     def clear_results(self) -> None:
         self.last_results = None
+        self.refresh_job_actions()
         if self.view is None:
             return
         self.view.total_label.text = self.total_text()

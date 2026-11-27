@@ -220,6 +220,9 @@ def _view() -> FreezingTabView:
         pdf_button=_Widget(),
         clear_button=_Widget(),
         total_label=_Widget(),
+        job_open_button=_Widget(),
+        job_save_button=_Widget(),
+        job_draft_label=_Widget(),
         stages={
             "schladzanie": _stage(),
             "zamrozenie": _stage(),
@@ -387,6 +390,150 @@ def test_freezing_controller_calculates_and_renders_result():
         "calculation_started",
         "calculation_finished",
     ]
+
+
+def test_offline_variant_uses_saved_product_after_catalog_update():
+    controller, _state = _controller()
+    view = controller.view
+    assert view is not None
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    assert controller.calculate()
+    variant_a = controller.snapshot_for_job()
+    assert variant_a is not None
+
+    original = controller._catalog["Mieso"][0]
+    controller._catalog["Mieso"][0] = replace(original, c1=original.c1 * 2)
+    view.mass_input.text = "200"
+    controller.begin_job_variant("Komora 1", variant_a)
+    assert controller.snapshot_for_job() is None
+    assert float(view.mass_input.text) == 100
+    view.time_input.text = "48"
+    assert controller.calculate()
+    variant_b = controller.snapshot_for_job()
+    assert variant_b is not None
+    assert variant_b.product.c1 == original.c1
+    assert variant_b.results.P_total_kW == variant_a.results.P_total_kW / 2
+
+    controller.end_job_variant()
+    assert view.mass_input.text == "200"
+    assert view.time_input.text == "24"
+
+
+def test_calculating_variant_b_still_requires_product_access():
+    controller, _state = _controller()
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    assert controller.calculate()
+    variant_a = controller.snapshot_for_job()
+    assert variant_a is not None
+
+    controller.begin_job_variant("Komora 1", variant_a)
+    requests = []
+    controller._ensure_product_access = lambda cat, name, _callback: (
+        requests.append((cat, name)) or False
+    )
+    assert not controller.calculate()
+    assert requests == [("Mieso", "Szynka")]
+    assert controller.snapshot_for_job() is None
+
+
+def test_reselecting_the_product_in_b_uses_the_current_catalogue():
+    controller, _state = _controller()
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    assert controller.calculate()
+    variant_a = controller.snapshot_for_job()
+    assert variant_a is not None
+    controller._catalog["Mieso"][0] = replace(variant_a.product, c1=4.0)
+    controller.begin_job_variant("Komora 1", variant_a)
+    assert controller.calculate()
+
+    controller.select_product("Szynka")
+    assert controller.snapshot_for_job() is None
+    assert controller.calculate()
+    variant_b = controller.snapshot_for_job()
+    assert variant_b is not None
+    assert variant_b.product.c1 == 4.0
+
+
+def test_failed_variant_retry_cannot_be_saved():
+    controller, _state = _controller()
+    view = controller.view
+    assert view is not None
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    assert controller.calculate()
+    variant_a = controller.snapshot_for_job()
+    assert variant_a is not None
+    controller.begin_job_variant("Komora 1", variant_a)
+    assert controller.calculate()
+
+    view.time_input.text = "0"
+    assert not controller.calculate()
+    assert controller.snapshot_for_job() is None
+
+
+def test_jobs_flow_saves_a_and_b_and_exports_the_saved_job(tmp_path):
+    from tpof.mobile.offline_jobs import CoolingJobStore
+    from tpof.mobile.offline_jobs_controller import OfflineJobsController
+
+    class JobsView:
+        def open_new(self, _snapshot, *, on_save):
+            self.save_title = on_save
+
+        def open_list(self, jobs, *, on_open, unreadable_ids):
+            self.jobs = jobs
+            self.open_job = on_open
+            assert unreadable_ids == ()
+
+        def open_detail(self, job, *, on_back, on_clone, on_export):
+            self.job = job
+            self.back = on_back
+            self.clone = lambda: on_clone(job)
+            self.export = lambda: on_export(job)
+
+    calculator, _state = _controller()
+    assert calculator.view is not None
+    view = JobsView()
+    messages = []
+    exports = []
+
+    def controller():
+        return OfflineJobsController(
+            store=CoolingJobStore(tmp_path), view=view, calculator=calculator,
+            translate=lambda key: key, show_message=messages.append, export=exports.append,
+        )
+
+    calculator.select_category("Mieso")
+    calculator.select_product("Szynka")
+    assert calculator.calculate()
+    controller().save_calculation()
+    assert view.save_title("Komora 1") is None
+    saved_a = view.job.variant_a
+    assert view.job.variant_b is None
+
+    jobs = controller()
+    jobs.open_jobs()
+    view.open_job(view.jobs[0])
+    view.clone()
+    assert calculator.snapshot_for_job() is None
+    calculator.view.time_input.text = "48"
+    assert calculator.calculate()
+    jobs.save_calculation()
+    assert view.job.variant_b.inputs.czas_h == 48
+    assert view.job.variant_a == saved_a
+    saved_job = view.job
+
+    view.clone()
+    calculator.view.time_input.text = "0"
+    assert not calculator.calculate()
+    jobs.save_calculation()
+    assert messages == ["job_calculate_first"]
+    jobs.open_jobs()
+    assert view.job == saved_job
+    view.export()
+    assert exports == [CoolingJobStore(tmp_path).load(saved_job.id)]
 
 
 def test_freezing_controller_converts_tonnes_to_kilograms():

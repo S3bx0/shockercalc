@@ -23,6 +23,7 @@ from tpof.mobile.constants import (
     TEMP_LOW_STRONG_WARNING_C,
     TEMP_LOW_WARNING_C,
 )
+from tpof.mobile.tabs.freezing_job_draft import FreezingJobDraftMixin
 from tpof.mobile.tabs.freezing_view import FreezingTabView
 
 log = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ class _FreezingResultsPresenter(Protocol):
     ) -> None: ...
 
 
-class FreezingCalculationWorkflowMixin:
+class FreezingCalculationWorkflowMixin(FreezingJobDraftMixin):
     """Own form validation and orchestration of a freezing calculation."""
 
     _catalog: dict[str, list[Product]]
@@ -157,7 +158,7 @@ class FreezingCalculationWorkflowMixin:
                 self.view.scroll.scroll_y = 1
                 self._show_message(self._translate("pick_product_error"))
                 return False
-            product = find_product(
+            product = self._job_seed.product if self._job_seed else find_product(
                 self._catalog,
                 self.selected_category,
                 self.selected_product,
@@ -234,6 +235,7 @@ class FreezingCalculationWorkflowMixin:
                 self.clear_results()
                 return False
             self.last_results = results
+            self._note_successful_job_calculation()
             self._announce_result(self.view.total_label.text)
             self._log_event(
                 "calculation_finished",

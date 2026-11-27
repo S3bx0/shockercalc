@@ -36,6 +36,8 @@ class FreezingTabPresentationMixin:
             (self.view.calculate_button, "primary"),
             (self.view.pdf_button, "ice"),
             (self.view.clear_button, "dark"),
+            (self.view.job_open_button, "muted"),
+            (self.view.job_save_button, "ice"),
         ):
             self._style_button(button, variant)
 
@@ -162,6 +164,10 @@ class FreezingTabPresentationMixin:
             )
             button.height = metrics["action_button_h"]
             button.font_size = f'{metrics["action_sp"]}sp'
+        for button in (view.job_open_button, view.job_save_button):
+            button._min_height = metrics["action_button_h"]
+            button.font_size = f'{metrics["action_sp"]}sp'
+        view.job_draft_label.font_size = f'{metrics["body_sp"]}sp'
         view.total_label.height = metrics["total_h"]
         view.total_label.font_size = f'{metrics["total_sp"]}sp'
         for stage in view.stages.values():

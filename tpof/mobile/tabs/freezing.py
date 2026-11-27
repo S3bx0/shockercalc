@@ -137,6 +137,7 @@ class FreezingTabController(
     def refresh_texts(self) -> None:
         if self.view is None:
             return
+        self.refresh_job_actions()
         view = self.view
         view.product_title_label.text = self._translate("product")
         view.category_button.text = (

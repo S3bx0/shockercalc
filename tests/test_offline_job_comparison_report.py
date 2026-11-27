@@ -14,6 +14,7 @@ from tpof.mobile.offline_jobs import CoolingJob, CoolingSnapshot
 ROOT = Path(__file__).resolve().parents[1]
 FONT = ROOT / "assets" / "fonts" / "DejaVuSans.ttf"
 SAVED_AT = datetime(2026, 11, 26, 9, 30, tzinfo=timezone.utc)
+UPDATED_AT = datetime(2026, 11, 26, 12, 12, tzinfo=timezone.utc)
 EXPORTED_AT = datetime(2026, 11, 27, 15, 18, tzinfo=timezone.utc)
 
 
@@ -42,6 +43,7 @@ def _job(*, compare: bool) -> CoolingJob:
     variant_b = replace(
         variant_a,
         id="00000000-0000-0000-0000-000000000002",
+        calculated_at=UPDATED_AT,
         source="custom",
         results=replace(
             results_a,
@@ -57,7 +59,7 @@ def _job(*, compare: bool) -> CoolingJob:
         id="00000000-0000-0000-0000-000000000003",
         title="Mroźnia Łódź",
         created_at=SAVED_AT,
-        updated_at=EXPORTED_AT,
+        updated_at=UPDATED_AT,
         variant_a=variant_a,
         variant_b=variant_b if compare else None,
     )
@@ -84,14 +86,14 @@ def test_zero_baseline_has_no_percent_and_absent_b_has_no_delta():
     job = _job(compare=True)
     zero_a = replace(
         job.variant_a,
-        results=replace(job.variant_a.results, Q_schladzanie_kJ=0),
+        results=replace(job.variant_a.results, Q_zamrozenie_kJ=0),
     )
     zero_row = next(
         row
         for row in build_cooling_comparison(replace(job, variant_a=zero_a)).rows
-        if row.key == "cooling_energy"
+        if row.key == "freezing_energy"
     )
-    assert zero_row.delta == 0
+    assert zero_row.delta == pytest.approx(1000.016)
     assert zero_row.percent is None
 
     single = build_cooling_comparison(_job(compare=False))
@@ -133,8 +135,9 @@ def test_single_variant_pdf_contains_input_dates_and_all_stages_without_raw_prop
         "Schładzanie",
         "Zamrażanie",
         "Domrażanie",
-        "2026-11-26 09:30 UTC",
-        "2026-11-27 15:18 UTC",
+        "Utworzono zlecenie: 2026-11-26 09:30 UTC",
+        "Zaktualizowano zlecenie: 2026-11-26 12:12 UTC",
+        "Wygenerowano raport: 2026-11-27 15:18 UTC",
         "test-model",
     ):
         assert expected in text
@@ -148,6 +151,7 @@ def test_comparison_pdf_contains_both_variants_and_explains_time_difference():
     for expected in (
         "Variant A",
         "Variant B",
+        "Calculated: 2026-11-26 12:12 UTC",
         "B - A",
         "-1.00",
         "-20.00%",

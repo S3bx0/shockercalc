@@ -14,6 +14,7 @@ from tpof.mobile.android_bridge import (
     _runtime_font_path,
 )
 from tpof.mobile.catalog import _safe_image_path
+from tpof.mobile.offline_jobs import CoolingJob
 
 log = logging.getLogger(__name__)
 
@@ -89,24 +90,40 @@ class PdfExportController:
         if results is None:
             self._show_message(self._translate("pdf_first"))
             return None
+        product_name = re.sub(r"[^\w-]+", "_", results.produkt.nazwa)
+        product_name = product_name[:_MAX_PRODUCT_FILENAME_CHARS].strip("_-") or "product"
+        return self._export_report(product_name, lambda _now: self._pdf_builder(results))
+
+    def export_job(self, job: CoolingJob, *, language: str) -> Path | None:
+        """Export both saved variants together using the existing share path."""
+
+        def build(now: datetime) -> bytes:
+            from tpof.mobile.offline_job_report import build_cooling_job_pdf
+
+            return build_cooling_job_pdf(job, language=language, exported_at=now.astimezone())
+
+        return self._export_report(f"Job_{job.id[:8]}", build, is_job=True)
+
+    def _export_report(
+        self, name: str, build: Callable[[datetime], bytes | None], *, is_job: bool = False,
+    ) -> Path | None:
         try:
-            pdf_bytes = self._pdf_builder(results)
+            now = self._now()
+            pdf_bytes = build(now)
             if pdf_bytes is None:
                 self._show_message(self._translate("pdf_unavailable"))
                 return None
             out_dir = self._output_dir()
             out_dir.mkdir(parents=True, exist_ok=True)
-            timestamp = self._now().strftime("%Y%m%d_%H%M%S")
-            product_name = re.sub(r"[^\w-]+", "_", results.produkt.nazwa)
-            product_name = product_name[:_MAX_PRODUCT_FILENAME_CHARS].strip("_-") or "product"
-            out_path = out_dir / f"RefrigerationCalc_{product_name}_{timestamp}.pdf"
+            timestamp = now.strftime("%Y%m%d_%H%M%S_%f" if is_job else "%Y%m%d_%H%M%S")
+            out_path = out_dir / f"RefrigerationCalc_{name}_{timestamp}.pdf"
             out_path.write_bytes(pdf_bytes)
             self._log_event("pdf_generated", {"calculator": "freezing"})
             if self._share_file(
                 str(out_path),
                 "application/pdf",
-                self._translate("pdf_share_subject"),
-                self._translate("pdf_share_text"),
+                self._translate("job_pdf_share_subject" if is_job else "pdf_share_subject"),
+                self._translate("job_pdf_share_text" if is_job else "pdf_share_text"),
             ):
                 self._log_event("report_shared", {"calculator": "freezing"})
             else:

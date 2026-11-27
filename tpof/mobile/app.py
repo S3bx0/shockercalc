@@ -186,7 +186,10 @@ def _create_app_class():
             self.tab_content_host = FloatLayout(size_hint=(1, 1))
             self.tab_frost_background = FrostBackground(size_hint=(1, 1))
             self.tab_content_host.add_widget(self.tab_frost_background)
-            freezing_scroll = self._freezing_tab_controller.build().scroll
+            freezing_view = self._freezing_tab_controller.build()
+            freezing_view.job_open_button.bind(on_release=lambda *_: self._offline_jobs.open_jobs())
+            freezing_view.job_save_button.bind(on_release=lambda *_: self._offline_jobs.save_calculation())
+            freezing_scroll = freezing_view.scroll
             freezing_scroll.size_hint = (1, 1)
             valve_scroll = self._valves_tab_controller.build().scroll
             valve_scroll.size_hint = (1, 1)
