@@ -177,6 +177,10 @@ jobs:
           P4A_RELEASE_KEYALIAS_PASSWD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -eo pipefail
+          if [ "$REFRIGERATION_R8" = "1" ]; then
+            # Lint and R8 need a larger daemon heap without concurrent Gradle workers.
+            export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.workers.max=1"
+          fi
           export LDFLAGS="${LDFLAGS:-} -Wl,-z,max-page-size=16384"
           export APP_LDFLAGS="${APP_LDFLAGS:-} -Wl,-z,max-page-size=16384"
           export CFLAGS="${CFLAGS:-} -Dban_ALooper_pollAll=ALooper_pollOnce -Wno-error -Wno-cast-function-type-strict -Wno-cast-function-type"

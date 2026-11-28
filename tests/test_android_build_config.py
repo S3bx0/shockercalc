@@ -356,6 +356,20 @@ def test_release_workflow_prepares_pinned_symbol_toolchain_before_building():
     assert 'p4a.source_dir = $P4A_DIR' in prepare
 
 
+def test_release_workflow_limits_gradle_memory_pressure_for_technical_build():
+    workflow = (ROOT / ".github/workflows/android-release.yml").read_text(
+        encoding="utf-8"
+    )
+    build = workflow.split("- name: Build signed release AAB", maxsplit=1)[1]
+    build = build.split("- name:", maxsplit=1)[0]
+    technical = build.split('if [ "$REFRIGERATION_R8" = "1" ]; then', maxsplit=1)[1]
+    technical = technical.split("\n          fi", maxsplit=1)[0]
+    assert "export GRADLE_OPTS=" in technical
+    assert "-Dorg.gradle.jvmargs=-Xmx4g" in technical
+    assert "-Dorg.gradle.workers.max=1" in technical
+    assert "buildozer android release" in build
+
+
 def test_release_workflow_attests_exact_aab_and_cyclonedx_sbom():
     workflow = (ROOT / ".github/workflows/android-release.yml").read_text(
         encoding="utf-8"
