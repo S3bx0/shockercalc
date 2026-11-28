@@ -322,7 +322,11 @@ jobs:
             --search-root .buildozer/android/platform/build-arm64-v8a \
             --output "$out/native-debug-symbols.zip" \
             --report "$out/native-symbol-coverage.json"
-          test -s "$out/native-debug-symbols.zip"
+          if [ ! -s "$out/native-debug-symbols.zip" ]; then
+            cat "$out/native-symbol-coverage.json"
+            echo "::error::No native symbols match the libraries in the signed AAB."
+            exit 1
+          fi
 
           python - "$AAB_PATH" "$mapping" "$out" "$RUNNER_TEMP/final-AndroidManifest.xml" <<'PY'
           import hashlib
@@ -354,8 +358,6 @@ jobs:
           mapping_path.write_bytes(mapping)
           coverage_path = out / "native-symbol-coverage.json"
           coverage = json.loads(coverage_path.read_text(encoding="utf-8"))
-          if coverage["covered_count"] < 1:
-              raise SystemExit("No native symbols match the libraries in the signed AAB.")
           files = {}
           for path in (aab, mapping_path, out / "native-debug-symbols.zip", coverage_path):
               with path.open("rb") as stream:

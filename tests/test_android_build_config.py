@@ -328,7 +328,7 @@ def test_release_workflow_gates_technical_artifacts_on_matching_diagnostics():
     assert "if: env.REFRIGERATION_R8 == '1'" in collect
     assert "build/outputs/mapping/release/mapping.txt" in collect
     assert "tools/collect_android_native_symbols.py" in collect
-    assert 'test -s "$out/native-debug-symbols.zip"' in collect
+    assert 'if [ ! -s "$out/native-debug-symbols.zip" ]; then' in collect
     assert "GITHUB_RUN_NUMBER" in collect
     assert "native-symbol-coverage.json" in collect
     assert "proguard.map" in collect
