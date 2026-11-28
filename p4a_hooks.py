@@ -366,8 +366,21 @@ def _patch_python_activity_orientation(*roots):
 
 
 def _patch_release_gradle_diagnostics(*roots):
-    """Dodaje bezpieczne ustawienia release dla ostrzezen Google Play."""
+    """Configure release symbols and opt-in DEX optimization."""
     marker = "Refrigeration Calc release diagnostics"
+    rules_name = "refrigeration-r8.pro"
+    rules_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "android", rules_name)
+    enable_r8 = os.environ.get("REFRIGERATION_R8") == "1"
+    previous_minify = (
+        "            // The p4a/Kivy release is not R8-obfuscated in this line.\n"
+        "            minifyEnabled false"
+    )
+    r8_settings = f"""            def refrigerationR8 = System.getenv('REFRIGERATION_R8') == '1'
+            minifyEnabled = refrigerationR8
+            if (refrigerationR8) {{
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    file('{rules_name}')
+            }}"""
     snippet = f"""
 
 // {marker} (patched by p4a_hooks.py).
@@ -378,14 +391,14 @@ android {{
             ndk {{
                 debugSymbolLevel 'SYMBOL_TABLE'
             }}
-            // The p4a/Kivy release is not R8-obfuscated in this line.
-            minifyEnabled false
+{r8_settings}
             shrinkResources false
         }}
     }}
 }}
 """
     patched = 0
+    configured = 0
     for path in _iter_files("build.gradle", *roots):
         try:
             with open(path, encoding="utf-8") as fh:
@@ -393,15 +406,25 @@ android {{
         except OSError:
             continue
 
-        if marker in text:
-            continue
         if "com.android.application" not in text or "android {" not in text:
             continue
 
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(text.rstrip() + snippet + "\n")
-        patched += 1
-        print("[p4a hook] zaktualizowano build.gradle diagnostics:", path)
+        if marker in text:
+            updated = text.replace(previous_minify, r8_settings, 1)
+        else:
+            updated = text.rstrip() + snippet + "\n"
+
+        if enable_r8 and r8_settings in updated:
+            shutil.copyfile(rules_path, os.path.join(os.path.dirname(path), rules_name))
+            configured += 1
+
+        if updated != text:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(updated)
+            patched += 1
+            print("[p4a hook] zaktualizowano build.gradle diagnostics:", path)
+    if enable_r8 and not configured:
+        raise RuntimeError("Unable to configure R8 in the generated Android application build.gradle")
     print("[p4a hook] zaktualizowanych build.gradle diagnostics:", patched)
 
 

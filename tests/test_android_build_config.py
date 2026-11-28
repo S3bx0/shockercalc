@@ -302,7 +302,6 @@ def test_release_workflow_has_blocking_aab_integrity_gates():
         "Upload package size report",
         "Upload sanitized buildozer log (on failure)",
         "Upload 16 KB alignment report",
-        "Upload Play Console diagnostic files",
     ):
         step = workflow.split(f"- name: {step_name}", maxsplit=1)[1].split(
             "- name:", maxsplit=1
@@ -310,7 +309,51 @@ def test_release_workflow_has_blocking_aab_integrity_gates():
         assert "env.UPLOAD_EXTRA_ARTIFACTS == 'true'" in step
 
     aab_upload = workflow.split("- name: Upload AAB artifact", maxsplit=1)[1]
-    assert "if: always()" in aab_upload
+    assert "always() && (env.REFRIGERATION_R8 != '1' || success())" in aab_upload
+
+
+def test_release_workflow_gates_technical_artifacts_on_matching_diagnostics():
+    workflow = (ROOT / ".github/workflows/android-release.yml").read_text(
+        encoding="utf-8"
+    )
+    diagnostic_input = workflow.split("technical_diagnostics:", maxsplit=1)[1]
+    assert "type: boolean\n        default: false" in diagnostic_input
+    assert (
+        "github.event_name == 'workflow_dispatch' && inputs.technical_diagnostics"
+        " && '1' || '0'"
+    ) in workflow
+
+    collect = workflow.split("- name: Collect verified Android diagnostics", maxsplit=1)[1]
+    collect = collect.split("- name:", maxsplit=1)[0]
+    assert "if: env.REFRIGERATION_R8 == '1'" in collect
+    assert "build/outputs/mapping/release/mapping.txt" in collect
+    assert "tools/collect_android_native_symbols.py" in collect
+    assert 'test -s "$out/native-debug-symbols.zip"' in collect
+    assert "GITHUB_RUN_NUMBER" in collect
+    assert "native-symbol-coverage.json" in collect
+    assert "proguard.map" in collect
+    assert "generated fallback" not in workflow
+
+    upload = workflow.split("- name: Upload verified Android diagnostics", maxsplit=1)[1]
+    upload = upload.split("- name:", maxsplit=1)[0]
+    assert "if: env.REFRIGERATION_R8 == '1'" in upload
+    assert "if-no-files-found: error" in upload
+    assert "if: always()" not in upload
+
+
+def test_release_workflow_prepares_pinned_symbol_toolchain_before_building():
+    workflow = (ROOT / ".github/workflows/android-release.yml").read_text(
+        encoding="utf-8"
+    )
+    steps_before_build = workflow.split("- name: Build signed release AAB", maxsplit=1)[0]
+    prepare = steps_before_build.split(
+        "- name: Prepare native symbol toolchain", maxsplit=1
+    )[1].split("- name:", maxsplit=1)[0]
+    assert "if: env.REFRIGERATION_R8 == '1'" in prepare
+    assert 'P4A_DIR="$RUNNER_TEMP/refrigeration-p4a"' in prepare
+    assert 'git -C "$P4A_DIR" checkout --detach FETCH_HEAD' in prepare
+    assert 'tools/prepare_android_symbol_build.py --p4a-dir "$P4A_DIR"' in prepare
+    assert 'p4a.source_dir = $P4A_DIR' in prepare
 
 
 def test_release_workflow_attests_exact_aab_and_cyclonedx_sbom():

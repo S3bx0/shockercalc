@@ -15,7 +15,12 @@ on:
   workflow_dispatch:
     inputs:
       upload_extra_artifacts:
-        description: Upload size, alignment, log and Play diagnostic reports
+        description: Upload size and alignment reports and failure logs
+        required: false
+        type: boolean
+        default: false
+      technical_diagnostics:
+        description: Build with R8 and validate matching native debug symbols
         required: false
         type: boolean
         default: false
@@ -36,6 +41,7 @@ jobs:
       BUNDLETOOL_URL: "https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar"
       BUNDLETOOL_SHA256: "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
       UPLOAD_EXTRA_ARTIFACTS: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_extra_artifacts == true }}
+      REFRIGERATION_R8: ${{ github.event_name == 'workflow_dispatch' && inputs.technical_diagnostics && '1' || '0' }}
 
     steps:
       - name: Checkout repo
@@ -130,6 +136,22 @@ jobs:
       - name: Prepare Android SDK bootstrap
         run: python tools/prepare_android_sdk.py --platform-dir "$HOME/.buildozer/android/platform"
 
+      - name: Prepare native symbol toolchain
+        if: env.REFRIGERATION_R8 == '1'
+        run: |
+          P4A_COMMIT="$(sed -n 's/^p4a[.]commit[[:space:]]*=[[:space:]]*//p' buildozer.spec)"
+          if [[ ! "$P4A_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The technical build requires a full pinned python-for-android commit."
+            exit 1
+          fi
+          P4A_DIR="$RUNNER_TEMP/refrigeration-p4a"
+          git init --quiet "$P4A_DIR"
+          git -C "$P4A_DIR" fetch --no-tags --depth=1 \
+            https://github.com/kivy/python-for-android.git "$P4A_COMMIT"
+          git -C "$P4A_DIR" checkout --detach FETCH_HEAD
+          python tools/prepare_android_symbol_build.py --p4a-dir "$P4A_DIR" --commit "$P4A_COMMIT"
+          sed -i "/^p4a[.]commit[[:space:]]*=/a p4a.source_dir = $P4A_DIR" buildozer.spec
+
       - name: Decode keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -177,6 +199,7 @@ jobs:
             -mindepth 2 -maxdepth 2 -type f -name gradlew -print -quit)"
           test -n "$GRADLEW_PATH"
           GRADLE_DIR="$(dirname "$GRADLEW_PATH")"
+          echo "RELEASE_GRADLE_DIR=$GITHUB_WORKSPACE/$GRADLE_DIR" >> "$GITHUB_ENV"
           (
             cd "$GRADLE_DIR"
             ./gradlew --offline --console=plain dependencies \
@@ -262,137 +285,6 @@ jobs:
           test -n "$MERGED_MANIFEST"
           python tools/verify_android_firebase_manifest.py "$MERGED_MANIFEST"
 
-      - name: Collect Play Console diagnostic files
-        if: env.UPLOAD_EXTRA_ARTIFACTS == 'true' && always()
-        run: |
-          set -eo pipefail
-          python - <<'PY'
-          import shutil
-          import subprocess
-          import zipfile
-          from pathlib import Path
-
-          out = Path("play-console-diagnostics")
-          out.mkdir(exist_ok=True)
-
-          aabs = sorted(Path("bin").glob("*.aab"))
-          app_lib_names = set()
-          if aabs:
-              with zipfile.ZipFile(aabs[0]) as bundle:
-                  app_lib_names = {
-                      Path(name).name
-                      for name in bundle.namelist()
-                      if name.startswith("base/lib/") and name.endswith(".so")
-                  }
-
-          roots = [Path(".buildozer"), Path.home() / ".buildozer"]
-          targets = {
-              "native-debug-symbols.zip": [
-                  "**/outputs/native-debug-symbols/**/native-debug-symbols.zip",
-                  "**/native-debug-symbols.zip",
-              ],
-              "mapping.txt": [
-                  "**/outputs/mapping/**/mapping.txt",
-              ],
-          }
-
-          found = {}
-          for dest_name, patterns in targets.items():
-              for root in roots:
-                  if not root.exists():
-                      continue
-                  for pattern in patterns:
-                      matches = sorted(root.glob(pattern))
-                      if matches:
-                          src = matches[0]
-                          shutil.copy2(src, out / dest_name)
-                          found[dest_name] = str(src)
-                          break
-                  if dest_name in found:
-                      break
-
-          def has_native_symbols(path):
-              try:
-                  result = subprocess.run(
-                      ["readelf", "-S", str(path)],
-                      check=False,
-                      capture_output=True,
-                      text=True,
-                      timeout=20,
-                  )
-              except (OSError, subprocess.SubprocessError):
-                  return False
-              return ".symtab" in result.stdout or ".debug_" in result.stdout
-
-          if "native-debug-symbols.zip" not in found:
-              candidates = {}
-              for root in roots:
-                  if not root.exists():
-                      continue
-                  for so in root.glob("**/*.so"):
-                      path_text = so.as_posix()
-                      path_lower = path_text.lower()
-                      if app_lib_names and so.name not in app_lib_names:
-                          continue
-                      if "/outputs/" in path_text:
-                          continue
-                      if "/android-ndk-" in path_lower or "/android-sdk/" in path_lower:
-                          continue
-                      if "/.gradle/caches/" in path_lower:
-                          continue
-                      if "/fontTools/" in path_text or "/fonttools/" in path_text:
-                          continue
-                      if not has_native_symbols(so):
-                          continue
-                      score = 0
-                      if "/build/intermediates/" in path_text:
-                          score += 50
-                      if "/build/other_builds/" in path_text:
-                          score += 30
-                      if "/build/bootstrap_builds/" in path_text:
-                          score += 20
-                      if "/dists/" in path_text:
-                          score += 10
-                      current = candidates.get(so.name)
-                      if current is None or score > current[0]:
-                          candidates[so.name] = (score, so)
-
-              if candidates:
-                  symbol_zip = out / "native-debug-symbols.zip"
-                  with zipfile.ZipFile(symbol_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                      for name, (_score, so) in sorted(candidates.items()):
-                          zf.write(so, f"lib/arm64-v8a/{name}")
-                  found["native-debug-symbols.zip"] = (
-                      f"generated manually from {len(candidates)} app .so files"
-                  )
-              elif app_lib_names and aabs:
-                  symbol_zip = out / "native-debug-symbols.zip"
-                  with zipfile.ZipFile(symbol_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                      with zipfile.ZipFile(aabs[0]) as bundle:
-                          for name in sorted(bundle.namelist()):
-                              if name.startswith("base/lib/") and name.endswith(".so"):
-                                  zf.writestr(f"lib/arm64-v8a/{Path(name).name}", bundle.read(name))
-                  found["native-debug-symbols.zip"] = (
-                      f"generated fallback from {len(app_lib_names)} packaged AAB .so files"
-                  )
-
-          notes = [
-              "Play Console diagnostic files",
-              "=============================",
-              "",
-              "native-debug-symbols.zip: "
-              + found.get("native-debug-symbols.zip", "not generated separately"),
-              f"AAB native library names: {len(app_lib_names)}",
-              "mapping.txt: "
-              + found.get("mapping.txt", "not generated because release is not R8-obfuscated"),
-              "",
-              "For AAB releases, native symbols may also be embedded in the bundle when",
-              "android.buildTypes.release.ndk.debugSymbolLevel is set to SYMBOL_TABLE.",
-          ]
-          (out / "README.txt").write_text("\n".join(notes) + "\n", encoding="utf-8")
-          print("\n".join(notes))
-          PY
-
       - name: Verify native libraries 16 KB alignment
         run: |
           set -eo pipefail
@@ -401,6 +293,92 @@ jobs:
           python tools/verify_android_16kb_alignment.py \
             "$AAB_PATH" \
             --report native-libs-16kb-report.txt
+
+      - name: Collect verified Android diagnostics
+        if: env.REFRIGERATION_R8 == '1'
+        run: |
+          set -eo pipefail
+          shopt -s nullglob
+          aabs=(bin/*.aab)
+          if [ "${#aabs[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one signed AAB for the technical build."
+            exit 1
+          fi
+          AAB_PATH="${aabs[0]}"
+          mapping="$RELEASE_GRADLE_DIR/build/outputs/mapping/release/mapping.txt"
+          if [ ! -s "$mapping" ]; then
+            echo "::error::R8 did not generate a release mapping for this Gradle build."
+            exit 1
+          fi
+
+          out=android-technical-diagnostics
+          mkdir -p "$out"
+          python tools/collect_android_native_symbols.py \
+            --bundle "$AAB_PATH" \
+            --search-root .buildozer/android/platform/build-arm64-v8a \
+            --output "$out/native-debug-symbols.zip" \
+            --report "$out/native-symbol-coverage.json"
+          test -s "$out/native-debug-symbols.zip"
+
+          python - "$AAB_PATH" "$mapping" "$out" "$RUNNER_TEMP/final-AndroidManifest.xml" <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+          import zipfile
+          from pathlib import Path
+
+          aab, gradle_mapping, out, manifest = map(Path, sys.argv[1:])
+          mapping = gradle_mapping.read_bytes()
+          if b"# compiler: R8" not in mapping.splitlines()[:10]:
+              raise SystemExit("The release mapping has no R8 compiler header.")
+
+          embedded_path = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map"
+          with zipfile.ZipFile(aab) as bundle:
+              has_embedded_mapping = embedded_path in bundle.namelist()
+              if has_embedded_mapping and bundle.read(embedded_path) != mapping:
+                  raise SystemExit("The AAB contains a different R8 mapping.")
+
+          android = "{http://schemas.android.com/apk/res/android}"
+          manifest_root = ET.parse(manifest).getroot()
+          version_code = manifest_root.get(android + "versionCode")
+          if version_code != os.environ["GITHUB_RUN_NUMBER"]:
+              raise SystemExit("The signed AAB versionCode does not match this workflow run.")
+
+          mapping_path = out / "mapping.txt"
+          mapping_path.write_bytes(mapping)
+          coverage_path = out / "native-symbol-coverage.json"
+          coverage = json.loads(coverage_path.read_text(encoding="utf-8"))
+          if coverage["covered_count"] < 1:
+              raise SystemExit("No native symbols match the libraries in the signed AAB.")
+          files = {}
+          for path in (aab, mapping_path, out / "native-debug-symbols.zip", coverage_path):
+              with path.open("rb") as stream:
+                  files[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+          evidence = {
+              "commit": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "version_code": version_code,
+              "version_name": manifest_root.get(android + "versionName"),
+              "mapping_embedded_in_aab": has_embedded_mapping,
+              "sha256": files,
+          }
+          (out / "build-evidence.json").write_text(
+              json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              print("### Android technical diagnostics", file=summary)
+              print(f"- Signed AAB versionCode {version_code}", file=summary)
+              print(f"- R8 mapping embedded in AAB: {has_embedded_mapping}", file=summary)
+              print(
+                  f"- Matched native symbols: {coverage['covered_count']}/"
+                  f"{coverage['packaged_elf_count']} packaged ELF libraries "
+                  f"({coverage['embedded_covered_count']} from AAB metadata).",
+                  file=summary,
+              )
+          PY
 
       - name: Generate exact Android CycloneDX SBOM
         run: |
@@ -511,13 +489,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - name: Upload Play Console diagnostic files
-        if: env.UPLOAD_EXTRA_ARTIFACTS == 'true' && always()
+      - name: Upload verified Android diagnostics
+        if: env.REFRIGERATION_R8 == '1'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: play-console-diagnostics
-          path: play-console-diagnostics/*
-          if-no-files-found: ignore
+          name: refrigerationcalc-android-diagnostics-${{ github.run_number }}
+          path: android-technical-diagnostics/
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload AAB supply-chain evidence
@@ -535,10 +513,10 @@ jobs:
           retention-days: 30
 
       - name: Upload AAB artifact
-        if: always()
+        if: always() && (env.REFRIGERATION_R8 != '1' || success())
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: refrigerationcalc-release-aab
+          name: ${{ env.REFRIGERATION_R8 == '1' && format('refrigerationcalc-r8-release-aab-{0}', github.run_number) || 'refrigerationcalc-release-aab' }}
           path: bin/*.aab
-          if-no-files-found: warn
+          if-no-files-found: ${{ env.REFRIGERATION_R8 == '1' && 'error' || 'warn' }}
           retention-days: 30
