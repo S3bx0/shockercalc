@@ -189,7 +189,7 @@ jobs:
           echo "APP_LDFLAGS=$APP_LDFLAGS"
           echo "CFLAGS=$CFLAGS"
           echo "CXXFLAGS=$CXXFLAGS"
-          ( yes || true ) | buildozer android release 2>&1 | tee buildozer.log
+          ( yes || true ) | python tools/build_android.py android release 2>&1 | tee buildozer.log
 
       - name: Resolve release dependency graph for SBOM
         env:

@@ -56,6 +56,31 @@ def test_redirected_sdk_is_rejected(tmp_path, monkeypatch):
         prepare_sdk(tmp_path)
 
 
+def test_android_build_avoids_normalized_preview_package_ids():
+    from packaging.version import Version
+
+    from tools.build_android import pin_build_tools
+
+    class Target:
+        def _android_list_build_tools_versions(self):
+            return [Version("36.1.0"), Version("37.0.0"), Version("38.0.0-rc2")]
+
+    pin_build_tools(Target)
+    assert Target()._android_list_build_tools_versions() == [Version("36.1.0")]
+
+
+def test_missing_stable_sdk_fails_before_build():
+    from tools.build_android import pin_build_tools
+
+    class Target:
+        def _android_list_build_tools_versions(self):
+            return []
+
+    pin_build_tools(Target)
+    with pytest.raises(RuntimeError, match="36.1.0"):
+        Target()._android_list_build_tools_versions()
+
+
 def test_both_android_workflows_delegate_bootstrap_before_build():
     root = Path(__file__).resolve().parents[1]
     assert "android.accept_sdk_license = True" in (root / "buildozer.spec").read_text()
@@ -64,5 +89,5 @@ def test_both_android_workflows_delegate_bootstrap_before_build():
         assert "python tools/prepare_android_sdk.py" in workflow
         assert "android-sdk/licenses" not in workflow
         assert workflow.index("python tools/prepare_android_sdk.py") < workflow.index(
-            "| buildozer android"
+            "| python tools/build_android.py android"
         )

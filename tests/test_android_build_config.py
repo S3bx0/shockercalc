@@ -367,7 +367,7 @@ def test_release_workflow_limits_gradle_memory_pressure_for_technical_build():
     assert "export GRADLE_OPTS=" in technical
     assert "-Dorg.gradle.jvmargs=-Xmx4g" in technical
     assert "-Dorg.gradle.workers.max=1" in technical
-    assert "buildozer android release" in build
+    assert "python tools/build_android.py android release" in build
 
 
 def test_release_workflow_attests_exact_aab_and_cyclonedx_sbom():
