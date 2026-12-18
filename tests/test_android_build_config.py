@@ -26,9 +26,9 @@ def test_release_version_is_consistent():
     package_init = (ROOT / "tpof/__init__.py").read_text(encoding="utf-8")
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
-    assert "version = 1.5.17" in spec
-    assert '__version__ = "1.5.17"' in package_init
-    assert 'version = "1.5.17"' in pyproject
+    assert "version = 1.5.18" in spec
+    assert '__version__ = "1.5.18"' in package_init
+    assert 'version = "1.5.18"' in pyproject
 
 
 def test_activity_uses_modern_edge_to_edge_api():
@@ -317,9 +317,9 @@ def test_release_workflow_gates_technical_artifacts_on_matching_diagnostics():
         encoding="utf-8"
     )
     diagnostic_input = workflow.split("technical_diagnostics:", maxsplit=1)[1]
-    assert "type: boolean\n        default: false" in diagnostic_input
+    assert "type: boolean\n        default: true" in diagnostic_input
     assert (
-        "github.event_name == 'workflow_dispatch' && inputs.technical_diagnostics"
+        "(github.event_name == 'push' || inputs.technical_diagnostics)"
         " && '1' || '0'"
     ) in workflow
 

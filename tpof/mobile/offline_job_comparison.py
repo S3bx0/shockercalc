@@ -7,9 +7,11 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import TYPE_CHECKING
 
+from tpof.core.formatters import format_input_number
+
 if TYPE_CHECKING:
     from tpof.core.models import FreezingResults
-    from tpof.mobile.offline_jobs import CoolingJob
+    from tpof.mobile.offline_jobs import CoolingJob, CoolingSnapshot
 
 
 DIFFERENT_PROCESS_TIMES_NOTE = (
@@ -78,16 +80,33 @@ def build_cooling_comparison(job: CoolingJob, *, language: str = "pl") -> Coolin
     return CoolingComparison(tuple(rows), note)
 
 
+def format_cooling_mass(snapshot: CoolingSnapshot, language: str) -> str:
+    """Keep the original display unit alongside the mass used in the balance."""
+    mass = snapshot.inputs.masa_kg
+    kg = f"{format_input_number(mass, language=language)} kg"
+    if snapshot.mass_unit == "t":
+        tonnes = format_input_number(mass / 1000, min_decimals=3, language=language)
+        return f"{tonnes} t ({kg})"
+    return kg
+
+
 def format_cooling_value(
     value: float | None, unit: str = "", *, signed: bool = False, language: str = "pl",
+    show_unit: bool = True,
 ) -> str:
     """Format only at the rendering boundary. Use a dash for missing data."""
     if value is None:
         return "—"
-    sign = "+" if signed and value != 0 else ""
-    magnitude = abs(value)
-    precision = ".3g" if 0 < magnitude < 0.005 or magnitude >= 1e9 else ".2f"
-    text = f"{value or 0:{sign}{precision}}"
-    if language != "en":
-        text = text.replace(".", ",")
+    if unit in ("h", "°C"):
+        text = format_input_number(value, language=language)
+    else:
+        magnitude = abs(value)
+        precision = ".3g" if 0 < magnitude < 0.005 or magnitude >= 1e9 else ".2f"
+        text = f"{value or 0:{precision}}"
+        if language != "en":
+            text = text.replace(".", ",")
+    if signed and value > 0:
+        text = "+" + text
+    if not show_unit:
+        return text
     return f"{text} {unit}" if unit and unit != "%" else text + unit

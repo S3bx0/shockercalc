@@ -5,6 +5,20 @@ from __future__ import annotations
 from .models import FreezingResults
 
 
+def format_input_number(value: float, *, min_decimals: int = 2, language: str = "en") -> str:
+    """Keep input precision after unit conversions without exposing float noise."""
+    text = format(value or 0, ".12g")
+    if "e" not in text:
+        whole, _, fraction = text.partition(".")
+        text = f"{whole}.{fraction.ljust(min_decimals, '0')}"
+    return text.replace(".", ",") if language == "pl" else text
+
+
+def includes_latent_heat(results: FreezingResults) -> bool:
+    """Read the recorded balance, including for previously saved calculations."""
+    return results.Q_zamrozenie_kJ > 0
+
+
 def _fmt(value, suffix: str = "", precision: int = 2) -> str:
     if value is None:
         return "brak danych"
@@ -27,7 +41,7 @@ def format_results_text(
     lines = [
         "--- Wyniki obliczeń ---",
         f"Nazwa produktu: {p.nazwa}",
-        f"Masa [kg]: {i.masa_kg:.2f}",
+        f"Masa [kg]: {format_input_number(i.masa_kg)}",
     ]
     if include_product_properties:
         lines.extend(
@@ -40,17 +54,24 @@ def format_results_text(
         )
     lines.extend(
         [
-            f"Temperatura początkowa [°C]: {i.T_pocz_C:.2f}",
-            f"Temperatura końcowa [°C]: {i.T_konc_C:.2f}",
+            f"Temperatura początkowa [°C]: {format_input_number(i.T_pocz_C)}",
+            f"Temperatura końcowa [°C]: {format_input_number(i.T_konc_C)}",
         ]
     )
     if include_product_properties:
         lines.append(
-            f"Temperatura początkowego zamarzania [°C]: {results.T_zam_uzyte_C:.2f}{T_zam_warning}"
+            "Temperatura początkowego zamarzania [°C]: "
+            f"{format_input_number(results.T_zam_uzyte_C)}{T_zam_warning}"
         )
+    else:
+        if results.T_zam_szacunkowy:
+            point = format_input_number(results.T_zam_uzyte_C, language="pl")
+            lines.append(f"Szacowany punkt zamarzania wynosi {point} °C.")
+        action = "uwzględnia" if includes_latent_heat(results) else "pomija"
+        lines.append(f"Bilans {action} ciepło utajone zamrażania.")
     lines.extend(
         [
-            f"Czas pracy [h]: {i.czas_h:.2f}",
+            f"Czas pracy [h]: {format_input_number(i.czas_h)}",
             f"Moc potrzebna do schłodzenia [kW]: {results.P_schladzanie_kW:.2f}",
             f"Moc potrzebna do zamrożenia [kW]: {results.P_zamrozenie_kW:.2f}",
             f"Moc potrzebna do domrożenia [kW]: {results.P_domrozenie_kW:.2f}",

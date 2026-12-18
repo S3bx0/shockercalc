@@ -45,6 +45,8 @@ final class AdvertisingService {
     private static final String TEST_REWARDED_AD_UNIT_ID =
             "ca-app-pub-3940256099942544/5224354917";
     private static final String PREF_PENDING_REWARD_TOKENS = "pending_reward_tokens";
+    private static final String PREF_ACKNOWLEDGED_REWARD_ID = "acknowledged_reward_id";
+    private static final Object REWARD_LOCK = new Object();
 
     private final Activity activity;
     private final SharedPreferences preferences;
@@ -255,6 +257,11 @@ final class AdvertisingService {
     }
 
     boolean isRewardedAdReady() {
+        // This bridge is queried when the user requests a reward. Retry a
+        // failed load on the UI thread, without showing an ad asynchronously.
+        if (rewardedAd == null) {
+            activity.runOnUiThread(this::startMobileAdsSdk);
+        }
         return canLoadAds() && rewardedAd != null;
     }
 
@@ -296,17 +303,38 @@ final class AdvertisingService {
     }
 
     private void grantRewardToken() {
-        int pending = preferences.getInt(PREF_PENDING_REWARD_TOKENS, 0) + 1;
-        preferences.edit().putInt(PREF_PENDING_REWARD_TOKENS, pending).apply();
-        Log.i(TAG, "Reward token granted. Pending: " + pending);
+        synchronized (REWARD_LOCK) {
+            int pending = preferences.getInt(PREF_PENDING_REWARD_TOKENS, 0) + 1;
+            preferences.edit().putInt(PREF_PENDING_REWARD_TOKENS, pending).apply();
+        }
     }
 
-    int consumePendingRewardTokens() {
-        int pending = preferences.getInt(PREF_PENDING_REWARD_TOKENS, 0);
-        if (pending > 0) {
-            preferences.edit().putInt(PREF_PENDING_REWARD_TOKENS, 0).apply();
+    // Keep the existing pending count across upgrades. The head of this FIFO
+    // has a stable ID until Python persists the new balance and acknowledges it.
+    long getPendingRewardId() {
+        synchronized (REWARD_LOCK) {
+            if (preferences.getInt(PREF_PENDING_REWARD_TOKENS, 0) <= 0) {
+                return 0L;
+            }
+            return preferences.getLong(PREF_ACKNOWLEDGED_REWARD_ID, 0L) + 1L;
         }
-        return pending;
+    }
+
+    boolean acknowledgePendingReward(long rewardId) {
+        synchronized (REWARD_LOCK) {
+            long acknowledged = preferences.getLong(PREF_ACKNOWLEDGED_REWARD_ID, 0L);
+            if (rewardId > 0L && rewardId <= acknowledged) {
+                return true;
+            }
+            int pending = preferences.getInt(PREF_PENDING_REWARD_TOKENS, 0);
+            if (pending <= 0 || rewardId != acknowledged + 1L) {
+                return false;
+            }
+            return preferences.edit()
+                    .putInt(PREF_PENDING_REWARD_TOKENS, pending - 1)
+                    .putLong(PREF_ACKNOWLEDGED_REWARD_ID, rewardId)
+                    .commit();
+        }
     }
 
     private AdSize getAdSize() {
@@ -356,6 +384,7 @@ final class AdvertisingService {
         if (bannerAdView != null) {
             bannerAdView.resume();
         }
+        loadRewardedAd();
     }
 
     void onPause() {

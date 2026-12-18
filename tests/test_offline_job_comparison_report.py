@@ -126,7 +126,7 @@ def test_single_variant_pdf_contains_input_dates_and_all_stages_without_raw_prop
         "Mroźnia Łódź",
         "Żółta gruszka",
         "Wariant A",
-        "1,25 t",
+        "1,250 t (1250,00 kg)",
         "12,00 °C",
         "-19,00 °C",
         "5,00 h",
@@ -162,3 +162,25 @@ def test_comparison_pdf_contains_both_variants_and_explains_time_difference():
         "Thermal energy",
     ):
         assert expected in text
+
+
+@pytest.mark.parametrize("language, decimal", [("pl", ","), ("en", ".")])
+def test_job_pdf_distinguishes_small_tonne_inputs_and_heat_assumptions(language, decimal):
+    from tpof.core import calculate_freezing
+
+    def variant(mass, end_temperature):
+        product = Product("Truskawki", "Owoce", c1=3.8, c2=1.9, L1=280, wodaprocent=80)
+        results = calculate_freezing(FreezingInputs(mass, 15, end_temperature, 2), product)
+        return CoolingSnapshot.from_results(results, source="catalog", mass_unit="t")
+
+    job = replace(_job(compare=True), variant_a=variant(6, 2), variant_b=variant(14, -18))
+    text = " ".join(_pdf_text(job, language=language).split())
+    assert f"0{decimal}006 t (6{decimal}00 kg)" in text
+    assert f"0{decimal}014 t (14{decimal}00 kg)" in text
+    assert text.count(f"-0{decimal}75 °C") == 2
+    if language == "pl":
+        assert "pomija ciepło utajone" in text
+        assert "uwzględnia ciepło utajone" in text
+    else:
+        assert "excludes the latent heat" in text
+        assert "includes the latent heat" in text

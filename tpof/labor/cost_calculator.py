@@ -28,7 +28,7 @@ def delegation_nights(days: int, workdays_per_week: int) -> int:
 
 def delegation_travel_days(days: int, workdays_per_week: int) -> int:
     full_weeks, remaining_days = divmod(days, workdays_per_week)
-    return full_weeks * 2 + min(remaining_days, 2)
+    return full_weeks * min(workdays_per_week, 2) + min(remaining_days, 2)
 
 
 def calculate_cost_breakdown(data: CalculationInput, rates: RateConfig) -> CostBreakdown:

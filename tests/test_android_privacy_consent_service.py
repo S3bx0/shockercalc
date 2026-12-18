@@ -64,6 +64,14 @@ def test_ump_is_requested_once_and_eligibility_reaches_advertising():
     assert service.count("completeConsentUpdate();") == 2
 
 
+def test_failed_consent_request_can_retry_on_resume():
+    service = _compact(SERVICE)
+    failure = service.split("void onConsentInfoUpdateFailure(", 1)[1]
+    assert failure.index("consentRequested = false;") < failure.index("completeConsentUpdate();")
+    resume = _compact(ACTIVITY).split("protected void onResume()", 1)[1].split("}", 1)[0]
+    assert "initializeAds();" in resume
+
+
 def test_privacy_options_suspend_existing_ad_requests_until_dismissed():
     service = _compact(SERVICE)
     options = service.split("void showPrivacyOptionsForm()", 1)[1]

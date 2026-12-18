@@ -248,6 +248,7 @@ def _create_app_class():
             Window.bind(size=self._responsive_controller.apply)
             self._responsive_controller.apply()
             self._monetization.start()
+            Clock.schedule_interval(self._monetization.check_android_state, 2.0)
             Clock.schedule_once(lambda *_: self._refresh_ad_slot_height(), 1.2)
             Clock.schedule_once(lambda *_: self._refresh_ad_slot_height(), 3.5)
             Clock.schedule_once(lambda *_: self._refresh_ad_slot_height(), 7.0)
@@ -308,8 +309,11 @@ def _create_app_class():
             return self._navigation_controller.handle_legacy_switch(*args)
 
         def on_resume(self):
-            """Consume a shortcut delivered while the Android task was paused."""
+            """Pick up Billing, rewards and shortcuts after returning from Android."""
 
+            if hasattr(self, "_monetization"):
+                self._monetization.refresh()
+                self._rewarded_access.credit_pending_reward_tokens(announce=True)
             shortcuts = getattr(self, "_app_shortcuts", None)
             if shortcuts is not None:
                 shortcuts.consume_pending()
@@ -327,6 +331,7 @@ def _create_app_class():
             telemetry.set_screen(name)
 
         def _on_tab_enter(self, name: str):
+            self._monetization.check_android_state()
             if name == "valves":
                 self._rewarded_access.refresh_valve_lock_ui()
             self._accessibility.activate_screen(name)

@@ -5,11 +5,10 @@ przekazywany przez ``ShockerCalcApp`` jako mały zestaw zależności.
 """
 from __future__ import annotations
 
-from tpof.core import list_products
 from tpof.mobile import telemetry
 from tpof.mobile.accessibility import AccessibilityController
 from tpof.mobile.android_bridge import AndroidActivityBridge
-from tpof.mobile.catalog import _safe_image_path
+from tpof.mobile.catalog import _mobile_product_names, _safe_image_path
 from tpof.mobile.constants import IS_ANDROID
 from tpof.mobile.dialogs.custom_product import CustomProductDialogController
 from tpof.mobile.dialogs.labor_rates import LaborRatesDialogController
@@ -298,8 +297,8 @@ class AppControllerCompositionMixin:
             is_android=IS_ANDROID,
             entitlements=self._entitlements,
             translate=self._t,
-            get_pro_no_ads=lambda: self._pro_no_ads,
-            get_products=lambda category: list_products(catalog, category),
+            get_pro_no_ads=lambda: self._monetization.current_access(),
+            get_products=lambda category: _mobile_product_names(catalog, category),
             get_android_activity=self._android.activity,
             schedule_once=clock.schedule_once,
             refresh_valve_lock_view=lambda locked: (

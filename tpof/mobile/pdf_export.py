@@ -25,12 +25,7 @@ def _pdf_output_dir() -> Path:
     """Zwraca prywatny katalog PDF bez żądania szerokich uprawnień storage."""
     if "ANDROID_ARGUMENT" in os.environ:
         private_root = Path(os.environ.get("ANDROID_PRIVATE", os.getcwd()))
-        pdf_dir = private_root / "pdf"
-        try:
-            pdf_dir.mkdir(parents=True, exist_ok=True)
-            return pdf_dir
-        except OSError:
-            return private_root
+        return private_root / "pdf"
     return Path.cwd()
 
 
@@ -125,7 +120,7 @@ class PdfExportController:
                 self._translate("job_pdf_share_subject" if is_job else "pdf_share_subject"),
                 self._translate("job_pdf_share_text" if is_job else "pdf_share_text"),
             ):
-                self._log_event("report_shared", {"calculator": "freezing"})
+                self._log_event("report_share_requested", {"calculator": "freezing"})
             else:
                 self._show_message(self._translate("saved", path=out_path))
             return out_path

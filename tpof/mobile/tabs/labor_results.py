@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from tpof.labor import CostBreakdown
-from tpof.mobile.currency import ExchangeRates, format_money
+from tpof.mobile.currency import ExchangeRates, convert_display_amount_to_pln, format_money
 from tpof.mobile.tabs.labor_view import (
     LABOR_RESULT_LABEL_KEYS,
     LaborTabView,
@@ -100,6 +100,8 @@ class LaborResultsPresentationMixin:
     _chart_dialog: Any | None
 
     last_breakdown: CostBreakdown | None
+    has_additional: bool
+    additional_currency: str
     view: LaborTabView | None
 
     def format_money(self, value: Any) -> str:
@@ -391,8 +393,33 @@ class LaborResultsPresentationMixin:
             nights=dash if breakdown is None else breakdown.hotel_nights,
         )
 
+    def _additional_cost_is_current(self) -> bool:
+        if self.last_breakdown is None or self.view is None or not self.has_additional:
+            return True
+        try:
+            current = convert_display_amount_to_pln(
+                Decimal(self.view.additional_input.text.strip().replace(",", ".")),
+                self.additional_currency,
+                self._get_exchange_rates(),
+            )
+        except (ArithmeticError, ValueError):
+            return False
+        return current == self.last_breakdown.additional_costs_value
+
     def refresh_results(self) -> None:
+        if not self._additional_cost_is_current():
+            self.invalidate_results()
+            return
         self.render_results(self.last_breakdown)
 
-    def invalidate_results(self) -> None:
+    def invalidate_results(self, field: object = None, *_args: object) -> None:
+        if self.last_breakdown is None:
+            return
+        if (
+            self.view is not None
+            and field is self.view.additional_input
+            and self._additional_cost_is_current()
+        ):
+            return
+        self.close_chart_dialog()
         self.render_results(None)

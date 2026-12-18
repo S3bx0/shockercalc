@@ -32,7 +32,7 @@ def test_input_comparison_preserves_units_and_marks_physical_differences():
 
     rows = {row.key: row for row in _input_rows(a, b, "pl")}
 
-    assert (rows["mass"].a, rows["mass"].b) == ("1,25 t", "1250,00 kg")
+    assert (rows["mass"].a, rows["mass"].b) == ("1,250 t (1250,00 kg)", "1250,00 kg")
     assert {row.key for row in rows.values() if row.changed} == {
         "end_temperature",
         "time",
@@ -43,6 +43,25 @@ def test_input_comparison_preserves_units_and_marks_physical_differences():
         "-1,50 °C",
         "-1,50 °C (szacunkowo)",
     )
+
+
+@pytest.mark.parametrize("language, decimal", [("pl", ","), ("en", ".")])
+def test_distinct_tonne_inputs_keep_their_kg_equivalents(language, decimal):
+    result = _result()
+
+    def variant(mass, time):
+        return CoolingSnapshot.from_results(
+            replace(result, inputs=replace(result.inputs, masa_kg=mass, czas_h=time)),
+            source="catalog",
+            mass_unit="t",
+        )
+
+    rows = {row.key: row for row in _input_rows(variant(6, 1.001), variant(14, 1.004), language)}
+    assert rows["mass"].changed
+    assert rows["mass"].a == f"0{decimal}006 t (6{decimal}00 kg)"
+    assert rows["mass"].b == f"0{decimal}014 t (14{decimal}00 kg)"
+    assert rows["time"].a == f"1{decimal}001 h"
+    assert rows["time"].b == f"1{decimal}004 h"
 
 
 def test_input_comparison_reports_product_change_without_exposing_thermal_data():

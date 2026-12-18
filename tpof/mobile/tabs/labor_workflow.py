@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 class _LaborResultsPresenter(Protocol):
     def render_results(self, breakdown: CostBreakdown | None) -> None: ...
 
+    def invalidate_results(self) -> None: ...
+
 
 class LaborCalculationWorkflowMixin:
     """Own form parsing, validation and orchestration of a labor calculation."""
@@ -112,6 +114,7 @@ class LaborCalculationWorkflowMixin:
 
         if self.view is None:
             return False
+        cast(_LaborResultsPresenter, self).invalidate_results()
         self.clear_validation()
         try:
             people = self._parse_int(

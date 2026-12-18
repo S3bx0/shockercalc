@@ -23,7 +23,7 @@ on:
         description: Build with R8 and validate matching native debug symbols
         required: false
         type: boolean
-        default: false
+        default: true
 
 jobs:
   build-release:
@@ -41,7 +41,7 @@ jobs:
       BUNDLETOOL_URL: "https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar"
       BUNDLETOOL_SHA256: "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
       UPLOAD_EXTRA_ARTIFACTS: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_extra_artifacts == true }}
-      REFRIGERATION_R8: ${{ github.event_name == 'workflow_dispatch' && inputs.technical_diagnostics && '1' || '0' }}
+      REFRIGERATION_R8: ${{ (github.event_name == 'push' || inputs.technical_diagnostics) && '1' || '0' }}
 
     steps:
       - name: Checkout repo

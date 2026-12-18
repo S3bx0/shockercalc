@@ -255,7 +255,7 @@ class ValvesTabViewCompositionMixin:
             input_card.add_widget(field)
 
         calculate_button = MDRaisedButton(
-            text=self._translate("valve_calculate"),
+            text=self.calculate_button_text(),
             icon="calculator-variant",
             size_hint_x=1,
             size_hint_y=None,
@@ -358,6 +358,8 @@ class ValvesTabViewCompositionMixin:
             unit_flow_label=unit_flow_label,
         )
         self.view = view
+        for field in view.input_fields:
+            field.bind(text=self.invalidate_results)
         self._bind_keyboard_scroll(view.input_fields, scroll)
         scroll.add_widget(content)
         self.set_input_mode(self.input_mode)

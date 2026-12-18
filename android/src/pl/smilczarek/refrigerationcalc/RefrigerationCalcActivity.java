@@ -288,6 +288,7 @@ public class RefrigerationCalcActivity extends PythonActivity {
     }
 
     public boolean isRewardedAdReady() {
+        runOnUiThread(this::initializeAds);
         return advertising().isRewardedAdReady();
     }
 
@@ -295,8 +296,12 @@ public class RefrigerationCalcActivity extends PythonActivity {
         advertising().showRewardedAd();
     }
 
-    public int consumePendingRewardTokens() {
-        return advertising().consumePendingRewardTokens();
+    public long getPendingRewardId() {
+        return advertising().getPendingRewardId();
+    }
+
+    public boolean acknowledgePendingReward(long rewardId) {
+        return advertising().acknowledgePendingReward(rewardId);
     }
 
     public void shareFile(final String path, final String mimeType,
@@ -362,6 +367,7 @@ public class RefrigerationCalcActivity extends PythonActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        initializeAds();
         if (advertisingService != null) {
             advertisingService.onResume();
         }

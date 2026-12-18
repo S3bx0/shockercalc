@@ -65,6 +65,23 @@ class FreezingProductSelectionMixin:
     def set_custom_product_available(self, available: bool) -> None:
         if self.view is not None:
             self.view.add_product_button.opacity = 1 if available else 0.72
+            self.refresh_calculation_cost()
+
+    def refresh_calculation_cost(self) -> None:
+        """Selection is free. Disclose the cost before an explicit calculation."""
+        if self.view is None:
+            return
+        key = "calculate"
+        if self.selected_category and self.selected_product:
+            names = _mobile_product_names(self._catalog, self.selected_category)
+            try:
+                index = names.index(self.selected_product)
+            except ValueError:
+                # A saved job may reference a product removed from the catalogue.
+                index = 10**9
+            if not self._is_product_selectable(index):
+                key = "calculate_token"
+        self.view.calculate_button.text = self._translate(key)
 
     def show_product_image(self, image_path: str | None) -> None:
         if self.view is None:
@@ -85,6 +102,7 @@ class FreezingProductSelectionMixin:
         self._forget_job_product()
         self.selected_category = category
         self.selected_product = None
+        self.refresh_calculation_cost()
         self.invalidate_results()
         if self.view is not None:
             self.view.category_button.text = self._display_category(category)
@@ -104,6 +122,7 @@ class FreezingProductSelectionMixin:
         if self._forget_job_product() or name != self.selected_product:
             self.invalidate_results()
         self.selected_product = name
+        self.refresh_calculation_cost()
         self._add_recent_product(self.selected_category, name)
         if self.view is not None:
             self.view.product_button.text = self._display_product(name)
@@ -121,6 +140,7 @@ class FreezingProductSelectionMixin:
 
         self.select_category(product.kategoria)
         self.selected_product = product.nazwa
+        self.refresh_calculation_cost()
         self._add_recent_product(product.kategoria, product.nazwa)
         if self.view is not None:
             self.view.product_button.text = self._display_product(product.nazwa)
@@ -280,11 +300,7 @@ class FreezingProductSelectionMixin:
                 if allowed
                 else (0.55, 0.58, 0.62, 1)
             ),
-            on_release=(
-                (lambda *_args, value=name: self.select_product(value))
-                if allowed
-                else (lambda *_args: self.on_locked_product())
-            ),
+            on_release=lambda *_args, value=name: self.select_product(value),
         )
         self._product_results_list.add_widget(item)
 
@@ -352,7 +368,3 @@ class FreezingProductSelectionMixin:
         self._product_search_field = None
         self._product_results_list = None
         self._restore_product_dialog_softinput_mode()
-
-    def on_locked_product(self) -> None:
-        self.close_product_dialog()
-        self._show_message(self._translate("product_locked"))

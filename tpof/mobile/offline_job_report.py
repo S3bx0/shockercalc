@@ -6,10 +6,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tpof.core.formatters import includes_latent_heat
 from tpof.mobile.android_bridge import _purge_host_arch_fonttools_so, _runtime_font_path
+from tpof.mobile.i18n import translate
 from tpof.mobile.offline_job_comparison import (
     CoolingComparisonRow,
     build_cooling_comparison,
+    format_cooling_mass,
     format_cooling_value,
 )
 
@@ -89,7 +92,6 @@ def _variant(
     result = variant.results
     product = variant.product
     inputs = variant.inputs
-    mass = inputs.masa_kg / 1000 if variant.mass_unit == "t" else inputs.masa_kg
     freezing_temperature = format_cooling_value(result.T_zam_uzyte_C, "°C", language=language)
     if result.T_zam_szacunkowy:
         freezing_temperature += f" ({_label('estimated', language)})"
@@ -97,7 +99,7 @@ def _variant(
         ("product", product.nazwa),
         ("category", product.kategoria),
         ("source", _label(variant.source, language)),
-        ("mass", format_cooling_value(mass, variant.mass_unit, language=language)),
+        ("mass", format_cooling_mass(variant, language)),
         ("initial_temperature", format_cooling_value(inputs.T_pocz_C, "°C", language=language)),
         ("target_temperature", format_cooling_value(inputs.T_konc_C, "°C", language=language)),
         ("freezing_temperature", freezing_temperature),
@@ -105,6 +107,8 @@ def _variant(
     ):
         _line(pdf, f"{_label(key, language)}: {value}")
 
+    heat_key = "latent_heat_included" if includes_latent_heat(result) else "latent_heat_excluded"
+    _line(pdf, translate(language, heat_key))
     pdf.ln(2)
     metrics = {row.key: row for row in rows}
     with pdf.table(
@@ -144,9 +148,9 @@ def _comparison(pdf: FPDF, rows: tuple[CoolingComparisonRow, ...], language: str
         for row in rows:
             table.row((
                 f"{row.label} ({row.unit})",
-                format_cooling_value(row.a, language=language),
-                format_cooling_value(row.b, language=language),
-                format_cooling_value(row.delta, signed=True, language=language),
+                format_cooling_value(row.a, row.unit, language=language, show_unit=False),
+                format_cooling_value(row.b, row.unit, language=language, show_unit=False),
+                format_cooling_value(row.delta, row.unit, signed=True, language=language, show_unit=False),
                 format_cooling_value(row.percent, "%", signed=True, language=language),
             ))
 

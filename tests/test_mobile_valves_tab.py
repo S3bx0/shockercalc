@@ -183,6 +183,54 @@ def test_valves_controller_calculates_volume_from_dimensions():
     assert result.Q == 9.15
 
 
+def test_valve_menu_never_spends_another_token_without_explicit_calculation():
+    controller, _state = _controller()
+    tokens = [1, 2]
+
+    def authorize(publish):
+        publish()
+        tokens.pop()
+        return True
+
+    controller._can_calculate = authorize
+    assert controller.calculate()
+    previous = controller.last_results
+
+    controller.pick_valve_type("Maxi Elebar")
+    assert controller.last_results is previous
+    assert len(tokens) == 1
+
+    controller.pick_valve_type("Maxi Elebar EVO-VERTICAL")
+    assert controller.last_results is None
+    assert controller.last_total_flow is None
+    assert controller.view.count_label.text == "valve_count(value=—)"
+    assert len(tokens) == 1
+
+    assert controller.calculate()
+    assert controller.last_results.typ_zaworu == "Maxi Elebar EVO-VERTICAL"
+    assert not tokens
+
+
+def test_changed_valve_inputs_and_mode_clear_output_without_recalculation():
+    controller, state = _controller()
+    view = controller.view
+    view.flow_input.text = "1000"
+    assert controller.calculate()
+    controller.set_input_mode("K")
+    assert controller.last_results.ilosc_zaworow == 2
+    view.flow_input.text = "10000"
+    controller.invalidate_results(view.flow_input, view.flow_input.text)
+    assert controller.last_results is None
+    assert controller.last_total_flow is None
+    assert view.total_flow_label.text == "valve_total_flow(value=—)"
+    assert controller.calculate()
+    assert controller.last_results.ilosc_zaworow == 15
+    controller.set_input_mode("W")
+    assert controller.last_results is None
+    assert controller.last_total_flow is None
+    assert len(state["events"]) == 4
+
+
 def test_valves_controller_accepts_decimal_comma():
     controller, _state = _controller()
     view = controller.view
@@ -245,11 +293,14 @@ def test_valves_controller_only_renders_entitlement_state():
     assert view is not None
 
     controller.refresh_lock_ui(True)
+    controller.refresh_texts()
+    assert view.calculate_button.text == "calculate_token"
     assert view.lock_card.height == 196
     assert view.lock_card.opacity == 1
     assert view.lock_card.disabled is False
 
     controller.refresh_lock_ui(False)
+    assert view.calculate_button.text == "valve_calculate"
     assert view.lock_card.height == 0
     assert view.lock_card.opacity == 0
     assert view.lock_card.disabled is True

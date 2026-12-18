@@ -220,6 +220,7 @@ def _view() -> FreezingTabView:
         pdf_button=_Widget(),
         clear_button=_Widget(),
         total_label=_Widget(),
+        calculation_note=_Widget(),
         job_open_button=_Widget(),
         job_save_button=_Widget(),
         job_draft_label=_Widget(),
@@ -317,6 +318,29 @@ def test_freezing_tab_view_exposes_input_fields_in_keyboard_order():
     )
 
 
+def test_token_product_can_be_selected_without_spending_and_shows_cost(monkeypatch):
+    from types import SimpleNamespace
+
+    controller, state = _controller()
+    controller._is_product_selectable = lambda _index: False
+    controller.select_category("Mieso")
+    items = []
+    controller._product_dialog_indexes = {"Szynka": 1}
+    controller._product_results_list = SimpleNamespace(add_widget=items.append)
+    module = ModuleType("kivymd.uix.list")
+    module.OneLineListItem = SimpleNamespace
+    monkeypatch.setitem(sys.modules, "kivymd.uix.list", module)
+    controller._add_product_search_item("Szynka", 52)
+    items[0].on_release()
+    assert controller.selected_product == "Szynka"
+    assert controller.view.calculate_button.text == "calculate_token"
+    assert controller.last_results is None
+    assert not state["messages"]
+    controller._is_product_selectable = lambda _index: True
+    controller.set_custom_product_available(True)
+    assert controller.view.calculate_button.text == "calculate"
+
+
 def test_freezing_controller_owns_product_and_mass_unit_state():
     controller, state = _controller()
     view = controller.view
@@ -384,12 +408,29 @@ def test_freezing_controller_calculates_and_renders_result():
     results = controller.last_results
     assert results is not None
     assert results.inputs.masa_kg == 100
+    assert view.calculation_note.text == "latent_heat_included"
     assert view.total_label.text.startswith("total_power(")
     assert all(stage.value_label.text.endswith(")") for stage in view.stages.values())
     assert [name for name, _payload in state["events"]] == [
         "calculation_started",
         "calculation_finished",
     ]
+
+
+def test_result_note_follows_estimate_and_clears_with_result():
+    controller, _state = _controller()
+    view = controller.view
+    assert view is not None
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    product = controller._catalog["Mieso"][0]
+    controller._catalog["Mieso"][0] = replace(product, T_zam=None, wodaprocent=80)
+    view.temp_end_input.text = "2"
+    assert controller.calculate()
+    assert "freezing_point_estimate_note(value=-0.75)" in view.calculation_note.text
+    assert "latent_heat_excluded" in view.calculation_note.text
+    controller.invalidate_results()
+    assert view.calculation_note.text == ""
 
 
 def test_offline_variant_uses_saved_product_after_catalog_update():

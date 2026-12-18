@@ -61,6 +61,7 @@ class FreezingTabView:
     pdf_button: Any
     clear_button: Any
     total_label: Any
+    calculation_note: Any
     stages: dict[str, FreezingStageView]
     job_open_button: Any
     job_save_button: Any
@@ -447,7 +448,20 @@ class FreezingTabViewCompositionMixin:
                 value_label=value_label,
                 bar=bar,
             )
-        content.add_widget(results_card)
+        result_section = MDBoxLayout(orientation="vertical", size_hint_y=None)
+        result_section.bind(minimum_height=result_section.setter("height"))
+        result_section.add_widget(results_card)
+        calculation_note = MDLabel(
+            size_hint_y=None, height=0, font_style="Body2", theme_text_color="Secondary"
+        )
+        calculation_note.bind(
+            width=lambda label, width: setattr(label, "text_size", (width, None)),
+            texture_size=lambda label, size: setattr(
+                label, "height", size[1] + dp(12) if label.text else 0
+            ),
+        )
+        result_section.add_widget(calculation_note)
+        content.add_widget(result_section)
         job_save_button = MDRaisedButton(
             size_hint=(1, None), _min_height=dp(48), text=self._translate("job_save_a"), disabled=True,
         )
@@ -492,6 +506,7 @@ class FreezingTabViewCompositionMixin:
             pdf_button=pdf_button,
             clear_button=clear_button,
             total_label=total_label,
+            calculation_note=calculation_note,
             stages=stages,
             job_open_button=job_open_button,
             job_save_button=job_save_button,

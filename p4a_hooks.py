@@ -201,6 +201,19 @@ def _patch_android_manifest(*roots):
             continue
 
         original = text
+        if (
+            path.replace("\\", "/").endswith("/src/main/AndroidManifest.xml")
+            and "pl.smilczarek.refrigerationcalc.ReportProvider" not in text
+        ):
+            provider = """
+        <provider android:name="pl.smilczarek.refrigerationcalc.ReportProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/report_paths" />
+        </provider>
+    """
+            text = text.replace("</application>", provider + "</application>", 1)
         text = re.sub(r'\s+android:screenOrientation="[^"]*"', "", text)
         text = re.sub(r'\s+android:(?:max|min)AspectRatio="[^"]*"', "", text)
         text = re.sub(r'android:resizeableActivity="false"', 'android:resizeableActivity="true"', text)

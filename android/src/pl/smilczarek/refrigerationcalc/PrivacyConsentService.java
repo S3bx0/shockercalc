@@ -31,10 +31,14 @@ final class PrivacyConsentService {
 
     /** Requests current consent information and displays the required form. */
     void requestConsent() {
+        if (privacyOptionsShowing) {
+            return;
+        }
         if (consentRequested) {
             return;
         }
         consentRequested = true;
+        consentUpdateComplete = false;
         ConsentRequestParameters.Builder paramsBuilder =
                 new ConsentRequestParameters.Builder();
         if (debugBuild) {
@@ -62,6 +66,7 @@ final class PrivacyConsentService {
                                     @Override
                                     public void onConsentFormDismissed(FormError formError) {
                                         if (formError != null) {
+                                            consentRequested = false;
                                             Log.w(TAG, "Consent form error: "
                                                     + formError.getMessage());
                                         }
@@ -73,6 +78,7 @@ final class PrivacyConsentService {
                 new ConsentInformation.OnConsentInfoUpdateFailureListener() {
                     @Override
                     public void onConsentInfoUpdateFailure(FormError formError) {
+                        consentRequested = false;
                         Log.w(TAG, "Consent info update failed: "
                                 + (formError != null ? formError.getMessage() : "unknown"));
                         completeConsentUpdate();

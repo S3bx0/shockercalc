@@ -30,31 +30,44 @@ def test_activity_no_longer_owns_file_share_implementation():
     assert "openOutputStream(" not in activity
 
 
-def test_file_share_service_preserves_media_store_export_contract():
-    service = _compact(SERVICE)
+def test_private_pdf_provider_is_declared_once_with_narrow_read_scope(tmp_path):
+    from xml.etree import ElementTree
 
-    assert "final class FileShareService" in service
+    import p4a_hooks
+
+    manifest = tmp_path / "src/main/AndroidManifest.xml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+        '<application></application></manifest>', encoding="utf-8"
+    )
+    for _ in range(2):
+        p4a_hooks._patch_android_manifest(tmp_path)
+    providers = ElementTree.parse(manifest).findall("application/provider")
+    assert len(providers) == 1
+    android = "{http://schemas.android.com/apk/res/android}"
+    provider = providers[0]
+    assert provider.get(android + "name") == "pl.smilczarek.refrigerationcalc.ReportProvider"
+    assert provider.get(android + "authorities") == "${applicationId}.reports"
+    assert provider.get(android + "exported") == "false"
+    assert provider.get(android + "grantUriPermissions") == "true"
+    meta = provider.find("meta-data")
+    assert meta.get(android + "name") == "android.support.FILE_PROVIDER_PATHS"
+    assert meta.get(android + "resource") == "@xml/report_paths"
+    paths = ElementTree.parse(ROOT / "android/res/xml/report_paths.xml").getroot()
+    assert [(el.tag, el.get("path")) for el in paths] == [("files-path", "pdf/")]
+
+
+def test_share_does_not_create_public_copies_or_disable_file_uri_checks():
+    service = _compact(SERVICE)
+    assert "MediaStore" not in service
+    assert "StrictMode" not in service
+    assert "Uri.fromFile" not in service
+    assert "FileProvider.getUriForFile(" in service
+    assert 'activity.getPackageName() + ".reports"' in service
     assert "activity.runOnUiThread(" in service
-    assert "if (Build.VERSION.SDK_INT >= 29)" in service
-    assert "MediaStore.Downloads.DISPLAY_NAME" in service
-    assert "MediaStore.Downloads.MIME_TYPE" in service
-    assert "MediaStore.Downloads.RELATIVE_PATH" in service
-    assert "Environment.DIRECTORY_DOWNLOADS" in service
-    assert "MediaStore.Downloads.IS_PENDING, 1" in service
-    assert "resolver.openOutputStream(item)" in service
-    assert "new FileInputStream(file)" in service
-    assert "MediaStore.Downloads.IS_PENDING, 0" in service
-    assert "resolver.update(item, values, null, null)" in service
-
-
-def test_file_share_service_preserves_sharesheet_and_fallback_contract():
-    service = _compact(SERVICE)
-
-    assert 'Log.w(TAG, "shareFile: plik nie istnieje " + path)' in service
-    assert "StrictMode.setVmPolicy(" in service
-    assert "uri = Uri.fromFile(file);" in service
+    assert "Intent.FLAG_GRANT_WRITE_URI_PERMISSION" not in service
     assert "new Intent(Intent.ACTION_SEND)" in service
-    assert '"application/octet-stream"' in service
     assert "Intent.EXTRA_STREAM" in service
     assert "Intent.EXTRA_SUBJECT" in service
     assert "Intent.EXTRA_TEXT" in service

@@ -130,6 +130,36 @@ def test_controller_launches_purchase_and_schedules_status_refreshes():
     assert messages == ["Dziękujemy za PRO."]
 
 
+def test_late_purchase_updates_access_before_spending_and_revocation_restores_free_ui():
+    activity = FakeBillingActivity(price="9,99 zł")
+    controller, states, messages, scheduled, *_rest = _controller(activity)
+    controller.buy()
+    for callback, _delay in scheduled:
+        callback()
+    assert not controller.active
+    activity.active = True
+    assert controller.current_access()
+    assert states[-1] == (True, "PRO")
+    controller.check_android_state()
+    assert messages == ["Dziękujemy za PRO."]
+    activity.active = False
+    controller.check_android_state()
+    assert not controller.active
+    assert states[-1] == (False, "PRO 9,99 zł/mies.")
+
+
+def test_resume_preserves_cached_pro_if_bridge_temporarily_unavailable():
+    activity = FakeBillingActivity(active=True)
+    controller, states, messages, *_ = _controller(activity)
+    controller.start()
+    assert controller.active
+    activity.isProNoAdsActive = lambda: 1 / 0
+    controller.refresh()
+    assert controller.current_access()
+    assert states[-1] == (True, "PRO")
+    assert messages == []
+
+
 def test_controller_reports_google_play_requirement_off_android():
     activity = FakeBillingActivity()
     controller, _states, messages, scheduled, *_rest = _controller(

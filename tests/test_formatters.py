@@ -61,3 +61,26 @@ def test_estimated_freezing_point_text_does_not_claim_zero_fallback():
     assert "szacunkowo — brak danych katalogowych" in text
     assert "przyjęto 0°C" not in text
     assert "Temperatura początkowego zamarzania [°C]: -1.20" in text
+
+
+def test_mobile_pdf_explains_estimated_freezing_without_exposing_product_data():
+    from dataclasses import replace
+    from io import BytesIO
+    from pathlib import Path
+
+    from pypdf import PdfReader
+
+    from tpof.core.pdf_report_mobile import build_pdf_simple
+
+    initial = _results()
+    product = replace(initial.produkt, T_zam=None, wodaprocent=80)
+    font = Path(__file__).resolve().parents[1] / "assets" / "fonts" / "DejaVuSans.ttf"
+    for end, expected in ((2, "pomija"), (-0.75, "uwzględnia"), (-18, "uwzględnia")):
+        result = calculate_freezing(replace(initial.inputs, T_konc_C=end), product)
+        report = build_pdf_simple(result, font)
+        text = " ".join(PdfReader(BytesIO(report)).pages[0].extract_text().split())
+        assert "Szacowany punkt zamarzania" in text
+        assert "-0,75 °C" in text
+        assert f"Bilans {expected} ciepło utajone" in text
+        assert "Ciepło właściwe" not in text
+        assert "Zawartość wody" not in text

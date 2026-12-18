@@ -6,6 +6,18 @@ wersjonowanie wg [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.18] - 2026-12-18
+
+### Naprawiono
+
+- Zmiana danych unieważnia stary wynik zaworów i robocizny. Wybór zaworu
+  nie uruchamia płatnego obliczenia. Skorygowano opłaty dla jednodniowej delegacji.
+- Koszt w tokenach jest widoczny przed obliczeniem. Aplikacja sprawdza aktualny
+  stan PRO i potwierdza odebranie nagrody po zapisaniu salda.
+- Raporty pokazują dokładniejsze masy i założenia zamrażania. Android udostępnia
+  prywatny plik PDF bez automatycznego kopiowania do Pobranych.
+- Włączono domyślną optymalizację R8 i weryfikację symboli dla wydań Androida.
+
 ## [1.5.17] - 2026-11-27
 
 ### Naprawiono

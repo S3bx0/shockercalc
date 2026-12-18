@@ -52,6 +52,7 @@ class ProMonetizationController:
         self._record_exception = record_exception
         self._active = False
         self._thanks_shown = False
+        self._purchase_launched = False
         self._formatted_price = ""
 
     @property
@@ -79,11 +80,29 @@ class ProMonetizationController:
 
     def start(self) -> None:
         """Schedule initial reads while Google Play Billing connects."""
+        self.refresh()
         for delay in self.INITIAL_REFRESH_DELAYS:
             self._schedule_once(
                 lambda *_args: self.refresh(),
                 delay,
             )
+
+    def current_access(self) -> bool:
+        """Check Android's local Billing state before authorizing a paid action."""
+        self.check_android_state()
+        return self._active
+
+    def check_android_state(self, *_args: object) -> None:
+        """Observe late Billing responses without querying Play over the network."""
+        if not self._is_android:
+            return
+        try:
+            activity = self._get_android_activity()
+            active = bool(activity.isProNoAdsActive())
+            if active != self._active:
+                self.refresh()
+        except Exception:
+            log.debug("Nie udało się sprawdzić zmiany PRO", exc_info=True)
 
     def refresh(self, announce: bool = False) -> None:
         """Read subscription state and the current localized Play price."""
@@ -106,7 +125,8 @@ class ProMonetizationController:
             self._active = active
             self.refresh_label()
             self._refresh_ad_slot_height()
-            if announce and active and not was_active and not self._thanks_shown:
+            if (announce or self._purchase_launched) and active and not was_active and not self._thanks_shown:
+                self._purchase_launched = False
                 self._thanks_shown = True
                 self._show_message(self._translate("pro_thanks"))
         except Exception:  # pragma: no cover - Android only
@@ -114,7 +134,7 @@ class ProMonetizationController:
 
     def buy(self) -> None:
         """Launch Google Play Billing and schedule entitlement refreshes."""
-        if self._active:
+        if self.current_access():
             return
         if not self._is_android:
             self._show_message(self._translate("pro_google_play_only"))
@@ -122,6 +142,7 @@ class ProMonetizationController:
         try:
             self._log_event("pro_purchase_started")
             self._get_android_activity().launchProPurchase()
+            self._purchase_launched = True
             for delay in self.PURCHASE_REFRESH_DELAYS:
                 self._schedule_once(
                     lambda *_args: self.refresh(announce=True),

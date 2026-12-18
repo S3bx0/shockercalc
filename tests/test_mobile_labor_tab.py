@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tpof.labor import default_rate_values
-from tpof.mobile.currency import default_exchange_rates
+from tpof.mobile.currency import ExchangeRates, default_exchange_rates
 from tpof.mobile.tabs.labor import (
     LaborTabController,
     LaborTabView,
@@ -333,14 +333,79 @@ def test_labor_controller_reports_invalid_required_field():
     controller, state = _controller()
     view = controller.view
     assert view is not None
+    assert controller.calculate()
     view.people_input.text = ""
 
     assert controller.calculate() is False
 
     assert controller.last_breakdown is None
+    assert not view.chart.items
+    assert view.total_label.text == "labor_total_cost(value=—)"
     assert state["marked"][0][0] is view.people_input
     assert state["messages"][0].startswith("labor_validation_error(")
     assert state["events"][-1][0] == "calculation_error"
+
+
+def test_labor_input_edits_and_toggles_clear_the_previous_quote():
+    controller, _state = _controller()
+    view = controller.view
+    assert controller.calculate()
+    controller.toggle_highways()
+    assert controller.last_breakdown is None
+    assert not view.chart.items
+    assert controller.calculate()
+    controller.toggle_additional()
+    assert controller.last_breakdown is None
+    assert controller.calculate()
+    controller.refresh_texts()
+    assert controller.last_breakdown is not None
+    view.days_input.text = "4"
+    controller.invalidate_results(view.days_input, view.days_input.text)
+    assert controller.last_breakdown is None
+    assert view.chart.center_value == "—"
+    assert not view.chart.items
+
+
+def test_labor_refresh_discards_quote_if_the_additional_cost_in_pln_changed():
+    controller, _state = _controller()
+    controller.set_additional_enabled(True)
+    controller.additional_currency = "EUR"
+    controller._get_display_currency = lambda: "EUR"
+    controller._get_exchange_rates = lambda: ExchangeRates({"EUR": Decimal("4.00")})
+    assert controller.calculate()
+    controller.refresh_results()
+    assert controller.last_breakdown.additional_costs_value == Decimal("100.00")
+
+    controller._get_exchange_rates = lambda: ExchangeRates({"EUR": Decimal("4.20")})
+    controller.refresh_results()
+    assert controller.last_breakdown is None
+    assert not controller.view.chart.items
+    assert controller.calculate()
+    assert controller.last_breakdown.additional_costs_value == Decimal("105.00")
+
+
+def test_equivalent_currency_conversion_keeps_quote_but_edit_clears_chart():
+    controller, _state = _controller()
+    controller.set_additional_enabled(True)
+    controller._get_exchange_rates = lambda: ExchangeRates({"EUR": Decimal("4.00")})
+    field = controller.view.additional_input
+    assert controller.calculate()
+    quote = controller.last_breakdown
+
+    assert controller.convert_additional_field_currency("EUR")
+    assert field.text == "6.25"
+    controller.invalidate_results(field, field.text)
+    controller._get_display_currency = lambda: "EUR"
+    controller.refresh_results()
+    assert controller.last_breakdown is quote
+
+    dismissed = []
+    controller._chart_dialog = SimpleNamespace(dismiss=lambda: dismissed.append(True))
+    field.text = "6,35"
+    controller.invalidate_results(field, field.text)
+    assert controller.last_breakdown is None
+    assert not controller.view.chart.items
+    assert dismissed == [True]
 
 
 def test_labor_controller_uses_compact_distance_label_for_large_text():

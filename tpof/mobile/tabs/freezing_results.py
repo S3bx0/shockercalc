@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from tpof.core import FreezingResults
+from tpof.core.formatters import includes_latent_heat
 from tpof.mobile.constants import STAGE_COLORS
 from tpof.mobile.tabs.freezing_view import FreezingTabView
 
@@ -33,6 +34,15 @@ class FreezingResultsPresentationMixin:
             return
         total = results.P_total_kW or 0.0
         self.view.total_label.text = self.total_text(total)
+        notes = []
+        if results.T_zam_szacunkowy:
+            notes.append(self._translate(
+                "freezing_point_estimate_note", value=f"{results.T_zam_uzyte_C:.2f}"
+            ))
+        notes.append(self._translate(
+            "latent_heat_included" if includes_latent_heat(results) else "latent_heat_excluded"
+        ))
+        self.view.calculation_note.text = " ".join(notes)
         values = {
             "schladzanie": results.P_schladzanie_kW,
             "zamrozenie": results.P_zamrozenie_kW,
@@ -67,6 +77,7 @@ class FreezingResultsPresentationMixin:
         if self.view is None:
             return
         self.view.total_label.text = self.total_text()
+        self.view.calculation_note.text = ""
         for key, stage in self.view.stages.items():
             stage.bar.value = 0
             # KivyMD 1.2 can leave the last progress-fill texture visible on

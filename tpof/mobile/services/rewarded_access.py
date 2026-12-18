@@ -12,6 +12,7 @@ from typing import Protocol
 from tpof.mobile.entitlements import (
     FREE_PRODUCTS_PER_CATEGORY,
     MODULE_VALVES,
+    REWARD_DAILY_AD_CAP,
     Entitlements,
 )
 from tpof.mobile.services.entitlements_ui import _sync_module_ownership
@@ -22,7 +23,9 @@ log = logging.getLogger(__name__)
 class AndroidRewardedAccessActivity(Protocol):
     """Narrow native bridge contract used by the access controller."""
 
-    def consumePendingRewardTokens(self) -> int: ...
+    def getPendingRewardId(self) -> int: ...
+
+    def acknowledgePendingReward(self, reward_id: int) -> bool: ...
 
     def isRewardedAdReady(self) -> bool: ...
 
@@ -61,6 +64,7 @@ class RewardedAccessController:
         self._schedule_once = schedule_once
         self._refresh_valve_lock_view = refresh_valve_lock_view
         self._show_message = show_message
+        self._reward_write_failed = False
 
     def valve_module_available(self, publish_result: Callable[[], None] | None = None) -> bool:
         """Publish an authorized valves result before spending its reward token."""
@@ -69,6 +73,8 @@ class RewardedAccessController:
         if self._entitlements.has_module(MODULE_VALVES, pro):
             return self._publish_calculation(publish_result)
         self.credit_pending_reward_tokens()
+        if self._reward_write_failed:
+            return False
         if self._entitlements.reward_tokens() > 0:
             return self._publish_calculation(publish_result, spend_token=True)
         self._show_message(self._translate("valve_locked_hint"))
@@ -92,6 +98,8 @@ class RewardedAccessController:
         if self._entitlements.is_product_allowed(index, pro):
             return self._publish_calculation(publish_result)
         self.credit_pending_reward_tokens()
+        if self._reward_write_failed:
+            return False
         if self._entitlements.reward_tokens() > 0:
             return self._publish_calculation(publish_result, spend_token=True)
         self.offer_reward_ad()
@@ -106,7 +114,10 @@ class RewardedAccessController:
         # Publication and token accounting run synchronously on the Kivy UI thread.
         if publish_result is not None:
             publish_result()
-        return self._entitlements.consume_reward_token() if spend_token else True
+        if spend_token and not self._entitlements.consume_reward_token():
+            self._show_message(self._translate("reward_storage_error"))
+            return False
+        return True
 
     def refresh_module_valves_status(self) -> None:
         """Synchronize the locally cached module state with Google Play."""
@@ -146,26 +157,40 @@ class RewardedAccessController:
             log.exception("Zakup modułu zaworów")
             self._show_message(self._translate("valve_purchase_unavailable"))
 
-    def credit_pending_reward_tokens(self) -> int:
-        """Transfer completed rewarded-ad callbacks from Android to local state."""
+    def credit_pending_reward_tokens(self, *, announce: bool = False) -> int:
+        """Credit each FIFO entry once, even after a crash between save and ACK."""
+        self._reward_write_failed = False
         if not self._is_android:
             return 0
-        try:
-            pending = int(
-                self._get_android_activity().consumePendingRewardTokens()
-            )
-        except Exception:  # pragma: no cover - Android only
-            log.debug("Nie udało się odczytać tokenów reward", exc_info=True)
-            return 0
         granted = 0
-        for _ in range(max(0, pending)):
-            granted += int(self._entitlements.grant_reward_for_ad())
+        try:
+            activity = self._get_android_activity()
+            for _ in range(REWARD_DAILY_AD_CAP + 1):
+                reward_id = int(activity.getPendingRewardId())
+                if reward_id <= 0:
+                    break
+                if reward_id > self._entitlements.last_reward_id:
+                    if not self._entitlements.can_watch_ad():
+                        break
+                    if not self._entitlements.grant_reward_for_ad(reward_id):
+                        self._reward_write_failed = True
+                        self._show_message(self._translate("reward_storage_error"))
+                        break
+                    granted += 1
+                if not activity.acknowledgePendingReward(reward_id):
+                    break
+        except Exception:  # pragma: no cover - Android only
+            log.warning("Nie udało się zsynchronizować tokenów", exc_info=True)
+        if granted and announce:
+            self._show_message(self._translate("ad_thanks"))
         return granted
 
     def offer_reward_ad(self) -> None:
         """Offer one rewarded ad in exchange for one calculation token."""
         if not self._is_android:
             self._show_message(self._translate("product_locked"))
+            return
+        if self.credit_pending_reward_tokens(announce=True) or self._reward_write_failed:
             return
         if not self._entitlements.can_watch_ad():
             self._show_message(self._translate("ad_limit_reached"))
@@ -190,7 +215,7 @@ class RewardedAccessController:
             self._show_message(self._translate("pro_unavailable"))
 
     def _credit_pending_reward_tokens_after_delay(self, *_args: object) -> None:
-        self.credit_pending_reward_tokens()
+        self.credit_pending_reward_tokens(announce=True)
 
     def _after_valve_purchase(self) -> None:
         was_locked = not self._entitlements.has_module(
@@ -206,7 +231,5 @@ class RewardedAccessController:
             self._show_message(self._translate("valve_unlocked_thanks"))
 
     def _after_reward_ad(self) -> None:
-        self.credit_pending_reward_tokens()
-        if self._entitlements.reward_tokens() > 0:
-            self._show_message(self._translate("ad_thanks"))
+        self.credit_pending_reward_tokens(announce=True)
         self.refresh_valve_lock_ui()

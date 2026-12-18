@@ -17,7 +17,8 @@ def test_activity_keeps_thin_pyjnius_advertising_delegates():
     assert "advertising().setActiveAdTab(tab);" in activity
     assert "return advertising().isRewardedAdReady();" in activity
     assert "advertising().showRewardedAd();" in activity
-    assert "return advertising().consumePendingRewardTokens();" in activity
+    assert "return advertising().getPendingRewardId();" in activity
+    assert "return advertising().acknowledgePendingReward(rewardId);" in activity
     assert "return advertising().getBannerHeightDp();" in activity
     assert "advertising().updateForProStatus();" in activity
     assert "advertisingService.onResume();" in activity
@@ -71,7 +72,9 @@ def test_advertising_service_preserves_banner_and_reward_flow():
     assert "ad.show(activity," in service
     assert '"pending_reward_tokens"' in service
     assert "grantRewardToken();" in service
-    assert "preferences.edit().putInt(PREF_PENDING_REWARD_TOKENS, 0).apply();" in service
+    assert "consumePendingRewardTokens" not in service
+    assert "putInt(PREF_PENDING_REWARD_TOKENS, pending - 1)" in service
+    assert "putLong(PREF_ACKNOWLEDGED_REWARD_ID, rewardId)" in service
 
 
 def test_advertising_service_preserves_pro_and_lifecycle_contract():
@@ -130,3 +133,16 @@ def test_ads_loaded_under_old_privacy_settings_cannot_be_used():
     assert reset.index("clearAds();") < reset.index("startMobileAdsSdk();")
     assert "requestGeneration != rewardedGeneration" in load
     assert load.index("if (canLoadAds())") < load.index("rewardedAd = ad;")
+
+
+def test_rewarded_load_retries_on_resume_and_user_request_with_consent():
+    service = _compact(SERVICE)
+    resume = _method(service, "void onResume()", "void onPause()")
+    ready = _method(service, "boolean isRewardedAdReady()", "void showRewardedAd()")
+    load = _method(service, "private void loadRewardedAd()", "boolean isRewardedAdReady()")
+
+    assert resume.index("if (!canLoadAds())") < resume.index("loadRewardedAd();")
+    assert "if (rewardedAd == null)" in ready
+    assert "activity.runOnUiThread(this::startMobileAdsSdk);" in ready
+    assert "if (!canLoadAds() || rewardedAd != null || rewardedLoading)" in load
+    assert "void onAdFailedToLoad(LoadAdError error) { rewardedLoading = false;" in load

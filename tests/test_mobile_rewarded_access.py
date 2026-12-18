@@ -26,15 +26,22 @@ class FakeClock:
 class FakeRewardedAccessActivity:
     def __init__(self) -> None:
         self.pending_tokens = 0
+        self.acknowledged = 0
+        self.fail_ack = False
         self.reward_ready = True
         self.module_owned = False
         self.reward_shows = 0
         self.purchase_launches = 0
 
-    def consumePendingRewardTokens(self) -> int:
-        pending = self.pending_tokens
-        self.pending_tokens = 0
-        return pending
+    def getPendingRewardId(self) -> int:
+        return self.acknowledged + 1 if self.pending_tokens else 0
+
+    def acknowledgePendingReward(self, reward_id: int) -> bool:
+        if self.fail_ack or reward_id != self.getPendingRewardId():
+            return False
+        self.pending_tokens -= 1
+        self.acknowledged = reward_id
+        return True
 
     def isRewardedAdReady(self) -> bool:
         return self.reward_ready
@@ -61,6 +68,7 @@ def _translate(key: str, **_kwargs) -> str:
         "valve_purchase_unavailable": "Zakup niedostępny.",
         "valve_unlocked_thanks": "Moduł odblokowany.",
         "ad_thanks": "Token przyznany.",
+        "reward_storage_error": "Błąd zapisu tokenów.",
     }[key]
 
 
@@ -122,6 +130,105 @@ def test_locked_product_uses_pending_android_reward_token(tmp_path):
     assert controller.ensure_product_access("Mięso", "Wieprzowina") is True
     assert entitlements.reward_tokens() == 0
     assert activity.pending_tokens == 0
+
+
+def _disk_full(*_args):
+    raise OSError("no space left")
+
+
+def test_failed_credit_keeps_pending_reward_and_does_not_offer_another_ad(tmp_path, monkeypatch):
+    controller, entitlements, activity, _clock, messages, *_ = _controller(tmp_path)
+    activity.pending_tokens = 1
+    before = (tmp_path / "entitlements.json").read_bytes()
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", _disk_full)
+        assert not controller.ensure_product_access("Mięso", "Wieprzowina")
+        assert entitlements.reward_tokens() == 0
+        assert entitlements.ads_watched_today() == 0
+        assert activity.pending_tokens == 1
+        assert activity.reward_shows == 0
+        assert messages == ["Błąd zapisu tokenów."]
+        assert (tmp_path / "entitlements.json").read_bytes() == before
+        assert list(tmp_path.iterdir()) == [tmp_path / "entitlements.json"]
+
+    assert controller.credit_pending_reward_tokens() == 1
+    assert activity.pending_tokens == 0
+    assert entitlements.reward_tokens() == 1
+
+
+def test_retry_after_crash_before_ack_preserves_new_rewards_and_spent_balance(tmp_path):
+    controller, entitlements, activity, *_ = _controller(tmp_path)
+    activity.pending_tokens = 1
+    activity.fail_ack = True
+    assert controller.credit_pending_reward_tokens() == 1
+    assert entitlements.consume_reward_token()
+    assert activity.pending_tokens == 1
+
+    restarted, restored, native, *_ = _controller(tmp_path)
+    native.pending_tokens = activity.pending_tokens + 1
+    assert restarted.credit_pending_reward_tokens() == 1
+    assert restored.reward_tokens() == 1
+    assert restored.ads_watched_today() == 2
+    assert native.acknowledged == 2
+    assert native.pending_tokens == 0
+    assert restarted.credit_pending_reward_tokens() == 0
+
+
+def test_upgrade_keeps_legacy_tokens_and_credits_pending_rewards_once(tmp_path):
+    path = tmp_path / "entitlements.json"
+    path.write_text(
+        '{"first_launch_ts": 100, "reward_tokens": 2, "ad_timestamps": [172890], '
+        '"modules": ["module_valves"]}',
+        encoding="utf-8",
+    )
+    controller, entitlements, activity, clock, *_ = _controller(tmp_path)
+    activity.pending_tokens = 2
+    assert controller.credit_pending_reward_tokens() == 2
+    assert controller.credit_pending_reward_tokens() == 0
+    assert entitlements.reward_tokens() == 4
+    restored = Entitlements(path, clock=clock)
+    assert restored.last_reward_id == 2
+    assert restored.reward_tokens() == 4
+    assert restored.ads_watched_today() == 3
+    assert restored.has_module(MODULE_VALVES)
+    assert not restored.is_trial_active()
+
+
+def test_failed_debit_rolls_back_balance_and_reports_failure(tmp_path, monkeypatch):
+    controller, entitlements, _activity, clock, messages, *_ = _controller(tmp_path)
+    assert entitlements.grant_reward_for_ad()
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", _disk_full)
+        assert not controller.ensure_product_access("Mięso", "Wieprzowina", lambda: None)
+    assert messages == ["Błąd zapisu tokenów."]
+    assert entitlements.reward_tokens() == 1
+    assert Entitlements(tmp_path / "entitlements.json", clock=clock).reward_tokens() == 1
+    assert controller.ensure_product_access("Mięso", "Wieprzowina", lambda: None)
+    assert Entitlements(tmp_path / "entitlements.json", clock=clock).reward_tokens() == 0
+
+
+def test_unearned_ad_does_not_thank_user_for_preexisting_token(tmp_path):
+    controller, entitlements, _activity, _clock, messages, scheduled, *_ = _controller(tmp_path)
+    assert entitlements.grant_reward_for_ad()
+    controller.offer_reward_ad()
+    for callback, _ in scheduled:
+        callback()
+    assert messages == ["Obejrzyj reklamę."]
+
+
+def test_retry_reward_before_showing_another_ad_after_failed_credit(tmp_path, monkeypatch):
+    controller, entitlements, activity, _clock, messages, *_ = _controller(tmp_path)
+    activity.pending_tokens = 1
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", _disk_full)
+        controller.offer_reward_ad()
+        assert activity.pending_tokens == 1
+        assert messages == ["Błąd zapisu tokenów."]
+    controller.offer_reward_ad()
+    assert messages[-1] == "Token przyznany."
+    assert activity.reward_shows == 0
+    assert activity.pending_tokens == 0
+    assert entitlements.reward_tokens() == 1
 
 
 def test_locked_product_off_android_shows_local_lock_message(tmp_path):

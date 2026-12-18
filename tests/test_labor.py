@@ -160,6 +160,8 @@ def test_labor_highway_toggle_changes_only_tolls_for_same_daily_route():
 @pytest.mark.parametrize(
     "days,workdays,weeks,nights,travel_days",
     [
+        (1, 1, 1, 0, 1),
+        (3, 1, 3, 0, 3),
         (1, 5, 1, 0, 1),
         (5, 5, 1, 4, 2),
         (6, 5, 2, 4, 3),
@@ -170,6 +172,24 @@ def test_labor_delegation_helpers(days, workdays, weeks, nights, travel_days):
     assert delegation_weeks(days, workdays) == weeks
     assert delegation_nights(days, workdays) == nights
     assert delegation_travel_days(days, workdays) == travel_days
+
+
+def test_one_day_workweek_charges_only_one_toll_per_round_trip():
+    rates = rate_config_from_values({"workdays_per_week": 1})
+    data = CalculationInput(
+        number_of_people=1,
+        number_of_days=1,
+        distance_km_one_way=151,
+        use_highways=True,
+        number_of_lifts=0,
+        number_of_containers=0,
+        additional_costs_value=Decimal("0"),
+    )
+
+    result = calculate_cost_breakdown(data, rates)
+
+    assert result.highway_toll_days == 1
+    assert result.travel_cost == Decimal("676.20")
 
 
 def test_labor_validation_collects_errors():

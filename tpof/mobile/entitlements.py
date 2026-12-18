@@ -34,11 +34,15 @@ Stan trwały trzymany jest w pliku JSON w prywatnym katalogu aplikacji
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from uuid import uuid4
+
+log = logging.getLogger(__name__)
 
 TRIAL_DAYS = 1
 _TRIAL_SECONDS = TRIAL_DAYS * 24 * 60 * 60
@@ -95,6 +99,7 @@ class Entitlements:
         self._first_launch_ts: float | None = None
         self._modules: set = set()
         self._reward_tokens: int = 0
+        self._last_reward_id = 0
         self._ad_timestamps: list = []  # epoch ostatnich obejrzanych reklam
         self._load()
 
@@ -115,29 +120,41 @@ class Entitlements:
         tokens = data.get("reward_tokens")
         if isinstance(tokens, int) and tokens > 0:
             self._reward_tokens = tokens
+        last_reward_id = data.get("last_reward_id")
+        if isinstance(last_reward_id, int) and last_reward_id > 0:
+            self._last_reward_id = last_reward_id
         stamps = data.get("ad_timestamps")
         if isinstance(stamps, list):
             self._ad_timestamps = [
                 float(s) for s in stamps if isinstance(s, (int, float)) and s > 0
             ]
 
-    def _save(self) -> None:
+    def _save(self) -> bool:
+        temporary = self._path.with_name(f".{self._path.name}.{uuid4()}.tmp")
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(
-                json.dumps(
+            with temporary.open("x", encoding="utf-8") as stream:
+                json.dump(
                     {
                         "first_launch_ts": self._first_launch_ts,
                         "modules": sorted(self._modules),
                         "reward_tokens": self._reward_tokens,
+                        "last_reward_id": self._last_reward_id,
                         "ad_timestamps": self._ad_timestamps,
-                    }
-                ),
-                encoding="utf-8",
-            )
+                    },
+                    stream,
+                )
+                stream.flush()
+                os.fsync(stream.fileno())
+            temporary.replace(self._path)
+            return True
         except OSError:
-            # Brak możliwości zapisu nie powinien wywracać aplikacji.
-            pass
+            log.warning("Nie udało się zapisać uprawnień", exc_info=True)
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                log.debug("Nie udało się usunąć pliku tymczasowego", exc_info=True)
+            return False
 
     def ensure_started(self) -> None:
         """Zapisuje datę pierwszego uruchomienia, jeśli jeszcze jej nie ma."""
@@ -274,18 +291,32 @@ class Entitlements:
         """Czy można teraz obejrzeć reklamę po token (limit dobowy + cooldown)."""
         return self.ads_left_today() > 0 and self.ad_cooldown_left() <= 0
 
-    def grant_reward_for_ad(self) -> bool:
+    @property
+    def last_reward_id(self) -> int:
+        """Last native reward durably credited, including already spent tokens."""
+        return self._last_reward_id
+
+    def grant_reward_for_ad(self, reward_id: int | None = None) -> bool:
         """Rozlicza obejrzaną reklamę: dodaje token i zapisuje znacznik czasu.
 
         Zwraca ``True`` gdy token przyznano, ``False`` gdy wykorzystano limit
         dobowy lub trwa cooldown (wtedy stan się nie zmienia). Wywoływać tylko
         po faktycznym, pełnym obejrzeniu reklamy rewarded (callback AdMob).
         """
+        if reward_id is not None and reward_id <= self._last_reward_id:
+            return False
         if not self.can_watch_ad():
             return False
+        previous_id = self._last_reward_id
+        if reward_id is not None:
+            self._last_reward_id = reward_id
         self._ad_timestamps.append(float(self._clock()))
         self._reward_tokens += REWARD_TOKEN_PER_AD
-        self._save()
+        if not self._save():
+            self._ad_timestamps.pop()
+            self._reward_tokens -= REWARD_TOKEN_PER_AD
+            self._last_reward_id = previous_id
+            return False
         return True
 
     def consume_reward_token(self) -> bool:
@@ -297,5 +328,7 @@ class Entitlements:
         if self._reward_tokens <= 0:
             return False
         self._reward_tokens -= 1
-        self._save()
+        if not self._save():
+            self._reward_tokens += 1
+            return False
         return True

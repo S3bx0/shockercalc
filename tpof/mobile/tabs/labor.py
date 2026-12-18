@@ -138,6 +138,8 @@ class LaborTabController(
             return value
 
     def set_highways(self, enabled: bool) -> None:
+        if self.use_highways != bool(enabled):
+            self.invalidate_results()
         self.use_highways = bool(enabled)
         if self.view is None:
             return
@@ -153,6 +155,8 @@ class LaborTabController(
         self.set_highways(not self.use_highways)
 
     def set_additional_enabled(self, enabled: bool) -> None:
+        if self.has_additional != bool(enabled):
+            self.invalidate_results()
         self.has_additional = bool(enabled)
         if self.view is None:
             return
@@ -219,8 +223,8 @@ class LaborTabController(
         except (ValueError, ArithmeticError):
             return False
         assert field is not None
-        field.text = self._editable_currency_text(converted)
         self.additional_currency = target
+        field.text = self._editable_currency_text(converted)
         self.refresh_additional_hint()
         return True
 

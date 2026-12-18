@@ -162,7 +162,7 @@ class FreezingTabController(
             "temperature_end_short" if large_text else "temperature_end"
         )
         view.time_input.hint_text = self._translate("work_time")
-        view.calculate_button.text = self._translate("calculate")
+        self.refresh_calculation_cost()
         view.clear_button.text = self._translate("clear")
         view.results_title_label.text = self._translate("result")
         for key, label_key in (

@@ -7,7 +7,11 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from tpof.mobile.offline_job_comparison import build_cooling_comparison, format_cooling_value
+from tpof.mobile.offline_job_comparison import (
+    build_cooling_comparison,
+    format_cooling_mass,
+    format_cooling_value,
+)
 from tpof.mobile.theme import style_app_button
 
 if TYPE_CHECKING:
@@ -117,8 +121,8 @@ def _input_rows(a: CoolingSnapshot, b: CoolingSnapshot | None, language: str) ->
         ),
         _Input(
             "mass",
-            _format_mass(a, language),
-            _format_mass(b, language) if b else None,
+            format_cooling_mass(a, language),
+            format_cooling_mass(b, language) if b else None,
             b is not None and a.inputs.masa_kg != b.inputs.masa_kg,
         ),
     ]
@@ -149,13 +153,6 @@ def _input_rows(a: CoolingSnapshot, b: CoolingSnapshot | None, language: str) ->
         )
     )
     return rows
-
-
-def _format_mass(snapshot: CoolingSnapshot, language: str) -> str:
-    mass = snapshot.inputs.masa_kg
-    if snapshot.mass_unit == "t":
-        mass /= 1000
-    return format_cooling_value(mass, snapshot.mass_unit, language=language)
 
 
 def _format_freezing_point(snapshot: CoolingSnapshot, language: str) -> str:

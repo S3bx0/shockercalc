@@ -107,7 +107,7 @@ def test_export_writes_and_shares_pdf(tmp_path):
     ]
     assert state["events"] == [
         ("pdf_generated", {"calculator": "freezing"}),
-        ("report_shared", {"calculator": "freezing"}),
+        ("report_share_requested", {"calculator": "freezing"}),
     ]
     assert state["messages"] == []
     assert state["exceptions"] == []

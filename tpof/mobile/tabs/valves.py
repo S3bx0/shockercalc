@@ -66,6 +66,7 @@ class ValvesTabController(
 
         self.valve_type = "Maxi Elebar"
         self.input_mode = "K"
+        self._locked = False
         self.last_results: ValveResults | None = None
         self.last_total_flow: float | None = None
         self._type_menu: Any | None = None
@@ -108,7 +109,10 @@ class ValvesTabController(
     def set_input_mode(self, mode: str) -> None:
         """Switch between direct-volume (K) and dimensions (W) input."""
 
-        self.input_mode = "W" if mode == "W" else "K"
+        normalized = "W" if mode == "W" else "K"
+        if self.input_mode != normalized:
+            self.invalidate_results()
+        self.input_mode = normalized
         if self.view is None:
             return
         volume_mode = self.input_mode == "K"
@@ -164,19 +168,30 @@ class ValvesTabController(
     def pick_valve_type(self, name: str) -> None:
         if name not in ZAWORY:
             raise ValueError(f"Unknown valve type: {name}")
+        if self._type_menu is not None:
+            self._type_menu.dismiss()
+        if self.valve_type == name:
+            return
         self.valve_type = name
         if self.view is not None:
             self.view.type_button.text = name
-        if self._type_menu is not None:
-            self._type_menu.dismiss()
-        if self.last_results is not None:
-            self.calculate()
+        self.invalidate_results()
+
+    def invalidate_results(self, *_args: object) -> None:
+        if self.last_results is not None or self.last_total_flow is not None:
+            self.last_total_flow = None
+            self.render_results(None)
+
+    def calculate_button_text(self) -> str:
+        return self._translate("calculate_token" if self._locked else "valve_calculate")
 
     def refresh_lock_ui(self, locked: bool) -> None:
         """Show or collapse the access card without owning entitlement policy."""
 
+        self._locked = locked
         if self.view is None:
             return
+        self.view.calculate_button.text = self.calculate_button_text()
         self.view.lock_card.height = self._dp(196) if locked else 0
         self.view.lock_card.opacity = 1 if locked else 0
         self.view.lock_card.disabled = not locked
@@ -233,7 +248,7 @@ class ValvesTabController(
         self.view.temp_after_input.hint_text = self._translate("valve_temp_after")
         self.view.coolers_input.hint_text = self._translate("valve_coolers")
         self.view.flow_input.hint_text = self._translate("valve_flow_per")
-        self.view.calculate_button.text = self._translate("valve_calculate")
+        self.view.calculate_button.text = self.calculate_button_text()
         self.view.result_title_label.text = self._translate("valve_result")
         self.render_results(self.last_results)
 
