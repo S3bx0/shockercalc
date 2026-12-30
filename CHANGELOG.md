@@ -6,6 +6,23 @@ wersjonowanie wg [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Naprawiono
+
+- Przycisk kg/t przelicza masę partii. Wynik pozostaje dostępny bez ponownego
+  obliczenia i zużycia tokenu. Błędna wartość pozostaje w polu do poprawy.
+- Warianty z tą samą masą w kg i t dają zgodne wyniki również po edycji B.
+- Okno ustawień dopasowuje się po obrocie ekranu, aby przycisk „Zamknij”
+  pozostał widoczny.
+
+### Zmieniono
+
+- Lista zleceń pokazuje godzinę zapisu, produkt i masę każdego wariantu.
+  Przyciski rozróżniają raport A i wspólny PDF. Ekran zlecenia wyjaśnia,
+  kiedy zapis zmian zastąpi poprzedni wariant B.
+- W ustawieniach i krótszym szkicu wiadomości do autora widać numer kompilacji,
+  jeśli Android go udostępnia. Zdarzenie `feedback_requested` oznacza próbę
+  otwarcia wybranego kanału kontaktu. Nie potwierdza wysłania opinii.
+
 ## [1.5.18] - 2026-12-18
 
 ### Naprawiono

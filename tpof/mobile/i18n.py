@@ -99,12 +99,12 @@ I18N = {
         "field_required": "To pole jest wymagane.",
         "hints_on": "Podpowiedzi włączone",
         "hints_off": "Podpowiedzi wyłączone",
-        "hint_mass": "Wpisz masę partii; jednostkę zmienisz przyciskiem kg/t.",
+        "hint_mass": "Wpisz masę partii. Przycisk kg/t przelicza wpisaną wartość.",
         "hint_temp_start": "Temperatura produktu przed rozpoczęciem procesu.",
         "hint_temp_end": "Docelowa temperatura produktu po procesie.",
         "hint_time": "Łączny czas osiągnięcia temperatury końcowej.",
         "settings_title": "Ustawienia",
-        "settings_intro": "Podstawowe ustawienia aplikacji. Część opcji jest przygotowana pod kolejne wersje.",
+        "settings_intro": "Wersja aplikacji {version}",
         "units_title": "Jednostki",
         "units_metric": "Metric: °C, kg, kW, m",
         "units_imperial": "Imperial/US: °F, lb, BTU/h, ft",
@@ -121,48 +121,22 @@ I18N = {
         "settings_currency_status_cached": "Kurs zapisany lokalnie z dnia: {date}\nŹródło: {source}",
         "settings_currency_status_missing": "Brak zapisanego kursu. Połącz się z internetem, aby pobrać dane NBP.",
         "settings_feedback_title": "Opinia i zgłoszenie błędu",
-        "settings_feedback_hint": "Otwórz ustrukturyzowany, edytowalny raport testowy. Możesz wskazać obszar, wynik, częstotliwość i wpływ problemu. Aplikacja nie wysyła danych w tle.",
-        "settings_feedback_button": "Otwórz raport testowy / opinię",
-        "settings_feedback_google_play_hint": "Otwiera kartę aplikacji w Google Play. W czasie testu możesz tam dobrowolnie wybrać „Prywatna opinia o deweloperze”.",
-        "settings_feedback_google_play_button": "Otwórz opinię testową w Google Play",
-        "feedback_email_subject": "Refrigeration Calc {version} — raport testowy / opinia",
+        "settings_feedback_hint": "Otworzysz edytowalną wiadomość. Ty decydujesz, czy ją wysłać.",
+        "settings_feedback_button": "Napisz e-mail",
+        "settings_feedback_google_play_hint": "W trakcie testów możesz zostawić prywatną opinię na stronie aplikacji w Google Play.",
+        "settings_feedback_google_play_button": "Opinia w Google Play",
+        "feedback_email_subject": "Refrigeration Calc {version} — opinia",
         "feedback_email_body": (
-            "Dziękujemy za rzeczywiste przetestowanie aplikacji. Usuń niepasujące "
-            "opcje i uzupełnij pola, które dotyczą Twojej opinii.\n\n"
-            "RODZAJ ZGŁOSZENIA\n"
-            "[ ] Błąd lub awaria\n"
-            "[ ] Problem z użytecznością / czytelnością\n"
-            "[ ] Pomysł na ulepszenie\n"
-            "[ ] Potwierdzenie poprawnego działania\n\n"
-            "TESTOWANY OBSZAR\n"
-            "[ ] Chłodnicze / zamrażanie\n"
-            "[ ] Zawory\n"
-            "[ ] Robocizna i wykres kosztów\n"
-            "[ ] PDF\n"
-            "[ ] Ustawienia, język, motyw lub waluty\n"
-            "[ ] Reklamy albo PRO\n\n"
-            "CO ZOSTAŁO WYKONANE\n\n\n"
-            "RZECZYWISTY REZULTAT\n\n\n"
-            "OCZEKIWANY REZULTAT\n\n\n"
-            "CZĘSTOTLIWOŚĆ\n"
-            "[ ] Jeden raz  [ ] Czasami  [ ] Za każdym razem\n\n"
-            "WPŁYW\n"
-            "[ ] Kosmetyczny  [ ] Utrudnia pracę  [ ] Blokuje wykonanie zadania\n\n"
-            "INSTALACJA I URZĄDZENIE (opcjonalnie)\n"
-            "[ ] Instalacja lub aktualizacja z testu zamkniętego Google Play\n"
-            "Model urządzenia:\n"
-            "Wersja Androida:\n\n"
-            "DODATKOWE UWAGI\n\n\n"
-            "---\n"
-            "Aplikacja: {app_name}\n"
-            "Wersja: {version}\n"
-            "Język aplikacji: {language_code}\n"
-            "Szablon raportu: 2\n\n"
-            "Nie dołączaj danych wrażliwych ani rzeczywistych danych klienta. "
-            "Wiadomość zostanie wysłana dopiero po użyciu przycisku wysyłania "
-            "w aplikacji pocztowej."
+            "Co udało się sprawdzić?\n"
+            "Np. obliczenia, zlecenia A/B offline, PDF, tokeny lub PRO.\n\n"
+            "Co się stało?\n\n"
+            "Jaki był oczekiwany wynik?\n\n"
+            "Kroki do odtworzenia problemu (opcjonalnie)\nMożesz podać model telefonu "
+            "i wersję Androida.\n\n"
+            "Nie podawaj danych klientów ani innych informacji poufnych.\n\n"
+            "{app_name} {version} · język {language_code}"
         ),
-        "feedback_unavailable": "Nie udało się otworzyć aplikacji pocztowej. Napisz na: milczarek.sebastian1988@gmail.com",
+        "feedback_unavailable": "Nie udało się otworzyć aplikacji pocztowej. Napisz na adres milczarek.sebastian1988@gmail.com",
         "feedback_google_play_unavailable": "Nie udało się otworzyć Google Play. Otwórz Sklep Play i wyszukaj Refrigeration Calc.",
         "settings_legal_title": "Licencje i informacje prawne",
         "settings_legal_hint": "Warunki korzystania z aplikacji, licencja kodu, zastrzeżenie AI/TDM i licencje komponentów zewnętrznych są dostępne offline.",
@@ -408,12 +382,12 @@ I18N = {
         "field_required": "This field is required.",
         "hints_on": "Hints enabled",
         "hints_off": "Hints disabled",
-        "hint_mass": "Enter the batch mass; use the kg/t button to change units.",
+        "hint_mass": "Enter the batch mass. The kg/t button converts the value.",
         "hint_temp_start": "Product temperature before the process starts.",
         "hint_temp_end": "Target product temperature after the process.",
         "hint_time": "Total time required to reach the final temperature.",
         "settings_title": "Settings",
-        "settings_intro": "Basic app settings. Some options are prepared for future releases.",
+        "settings_intro": "App version {version}",
         "units_title": "Units",
         "units_metric": "Metric: °C, kg, kW, m",
         "units_imperial": "Imperial/US: °F, lb, BTU/h, ft",
@@ -430,47 +404,22 @@ I18N = {
         "settings_currency_status_cached": "Locally saved rate from: {date}\nSource: {source}",
         "settings_currency_status_missing": "No saved rate. Connect to the internet to download NBP data.",
         "settings_feedback_title": "Feedback and bug reports",
-        "settings_feedback_hint": "Open a structured, editable test report. You can identify the area, outcome, frequency and impact. The app sends nothing in the background.",
-        "settings_feedback_button": "Open test report / feedback",
-        "settings_feedback_google_play_hint": "Opens the app page in Google Play. During testing, you can voluntarily choose Private feedback to developer there.",
-        "settings_feedback_google_play_button": "Open Google Play test feedback",
-        "feedback_email_subject": "Refrigeration Calc {version} — test report / feedback",
+        "settings_feedback_hint": "Your email app will open a draft. You decide whether to send it.",
+        "settings_feedback_button": "Write an email",
+        "settings_feedback_google_play_hint": "During testing, you can leave private feedback on the Google Play listing.",
+        "settings_feedback_google_play_button": "Google Play feedback",
+        "feedback_email_subject": "Refrigeration Calc {version} — feedback",
         "feedback_email_body": (
-            "Thank you for genuinely testing the app. Remove options that do not "
-            "apply and complete the fields relevant to your feedback.\n\n"
-            "REPORT TYPE\n"
-            "[ ] Bug or crash\n"
-            "[ ] Usability or readability issue\n"
-            "[ ] Improvement idea\n"
-            "[ ] Confirmation that the feature worked correctly\n\n"
-            "AREA TESTED\n"
-            "[ ] Cooling / freezing\n"
-            "[ ] Valves\n"
-            "[ ] Labor and cost chart\n"
-            "[ ] PDF\n"
-            "[ ] Settings, language, theme or currencies\n"
-            "[ ] Ads or PRO\n\n"
-            "WHAT I DID\n\n\n"
-            "ACTUAL RESULT\n\n\n"
-            "EXPECTED RESULT\n\n\n"
-            "FREQUENCY\n"
-            "[ ] Once  [ ] Sometimes  [ ] Every time\n\n"
-            "IMPACT\n"
-            "[ ] Cosmetic  [ ] Makes work harder  [ ] Blocks the task\n\n"
-            "INSTALLATION AND DEVICE (optional)\n"
-            "[ ] Installed or updated through the Google Play closed test\n"
-            "Device model:\n"
-            "Android version:\n\n"
-            "ADDITIONAL NOTES\n\n\n"
-            "---\n"
-            "App: {app_name}\n"
-            "Version: {version}\n"
-            "App language: {language_code}\n"
-            "Report template: 2\n\n"
-            "Do not include sensitive data or real customer data. The message is "
-            "sent only after you use the send button in your email app."
+            "What did you try?\n"
+            "Examples include calculations, offline A/B jobs, PDF, tokens or PRO.\n\n"
+            "What happened?\n\n"
+            "What did you expect?\n\n"
+            "Steps to reproduce (optional)\n"
+            "You can include your phone model and Android version.\n\n"
+            "Please omit customer data and other confidential information.\n\n"
+            "{app_name} {version} · language {language_code}"
         ),
-        "feedback_unavailable": "The email app could not be opened. Contact: milczarek.sebastian1988@gmail.com",
+        "feedback_unavailable": "The email app could not be opened. Contact milczarek.sebastian1988@gmail.com",
         "feedback_google_play_unavailable": "Google Play could not be opened. Open the Play Store and search for Refrigeration Calc.",
         "settings_legal_title": "Licenses and legal information",
         "settings_legal_hint": "The app terms, source license, AI/TDM reservation and third-party component licenses are available offline.",

@@ -73,7 +73,7 @@ class UserFeedbackController:
         self._app_version = app_version
 
     def open(self) -> bool:
-        """Open an editable draft; return whether the native handoff succeeded."""
+        """Request a draft. The email client handles editing and sending."""
 
         try:
             draft = build_feedback_draft(
@@ -83,8 +83,8 @@ class UserFeedbackController:
             )
             if self._open_email(draft.recipient, draft.subject, draft.body):
                 self._log_event(
-                    "feedback_opened",
-                    {"channel": "email", "template_version": 2},
+                    "feedback_requested",
+                    {"channel": "email", "template_version": 3},
                 )
                 return True
         except Exception as exc:  # pragma: no cover - platform boundary
@@ -99,7 +99,7 @@ class UserFeedbackController:
 
         try:
             if self._open_google_play(GOOGLE_PLAY_PACKAGE_NAME):
-                self._log_event("feedback_opened", {"channel": "google_play"})
+                self._log_event("feedback_requested", {"channel": "google_play"})
                 return True
         except Exception as exc:  # pragma: no cover - platform boundary
             self._record_exception(exc, "open_google_play_feedback")

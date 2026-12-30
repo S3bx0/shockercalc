@@ -25,6 +25,7 @@ from tpof.mobile.constants import (
 )
 from tpof.mobile.tabs.freezing_job_draft import FreezingJobDraftMixin
 from tpof.mobile.tabs.freezing_view import FreezingTabView
+from tpof.mobile.validation import convert_mass_text, parse_mass_kg
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +46,8 @@ class FreezingCalculationWorkflowMixin(FreezingJobDraftMixin):
     _translate: Callable[..., str]
     _clear_field_error: Callable[[Any], None]
     _mark_field_error: Callable[[Any, str | None], None]
+    _display_mass_unit: Callable[[str], None]
+    _converting_mass: bool
     _show_message: Callable[[str], None]
     _announce_result: Callable[[str], bool]
     _log_event: Callable[[str, Mapping[str, object] | None], None]
@@ -59,6 +62,27 @@ class FreezingCalculationWorkflowMixin(FreezingJobDraftMixin):
     mass_unit: str
     last_results: FreezingResults | None
     view: FreezingTabView | None
+
+    def toggle_mass_unit(self) -> None:
+        """Convert the displayed value without rerunning a paid calculation."""
+        unit = "t" if self.mass_unit == "kg" else "kg"
+        if self.view is None or not self.view.mass_input.text.strip():
+            self.set_mass_unit(unit)
+            return
+        field = self.view.mass_input
+        try:
+            text = convert_mass_text(field.text, to_tonnes=unit == "t")
+        except ValueError:
+            message = self._translate("invalid_field", name=self._translate("field_mass"))
+            self._mark_field_error(field, message)
+            return
+        self._clear_field_error(field)
+        self._converting_mass = True
+        try:
+            field.text = text
+        finally:
+            self._converting_mass = False
+        self._display_mass_unit(unit)
 
     def clear_validation(self) -> None:
         if self.view is None:
@@ -167,19 +191,13 @@ class FreezingCalculationWorkflowMixin(FreezingJobDraftMixin):
                 self.view.product_error_line.opacity = 1
                 self._show_message(self._translate("missing_product_error"))
                 return False
-            mass = self._parse_required_field(
-                self.view.mass_input,
-                "field_mass",
-            )
-            if mass <= 0:
-                message = self._translate(
-                    "invalid_field",
-                    name=self._translate("field_mass"),
-                )
-                self._mark_field_error(self.view.mass_input, message)
-                raise ValueError(message)
-            if self.mass_unit == "t":
-                mass *= 1000.0
+            raw_mass = self.view.mass_input.text.strip()
+            try:
+                mass = parse_mass_kg(raw_mass, tonnes=self.mass_unit == "t")
+            except ValueError as exc:
+                message = self._translate("invalid_field", name=self._translate("field_mass"))
+                self._mark_field_error(self.view.mass_input, message if raw_mass else None)
+                raise ValueError(message) from exc
 
             temp_start = self._parse_required_field(
                 self.view.temp_start_input,

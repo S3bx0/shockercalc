@@ -19,6 +19,7 @@ class FreezingResultsPresentationMixin:
 
     last_results: FreezingResults | None
     view: FreezingTabView | None
+    _converting_mass = False
 
     def total_text(self, total: float | None = None) -> str:
         value = "—" if total is None else f"{total:.2f}"
@@ -66,8 +67,11 @@ class FreezingResultsPresentationMixin:
             except Exception:  # pragma: no cover - cosmetic only
                 pass
 
-    def invalidate_results(self, *_args: object) -> None:
+    def invalidate_results(self, *args: object) -> None:
         """Discard the previous calculation when its inputs change."""
+        # Kivy emits a text event even when only the displayed unit changes.
+        if self._converting_mass and args and self.view and args[0] is self.view.mass_input:
+            return
         if self.last_results is not None:
             self.clear_results()
 

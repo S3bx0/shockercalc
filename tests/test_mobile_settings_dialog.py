@@ -2,7 +2,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from tpof.mobile.currency import ExchangeRates
-from tpof.mobile.dialogs.settings import SettingsDialogController
+from tpof.mobile.dialogs.settings import SettingsDialogController, _settings_size
+from tpof.mobile.i18n import translate
 
 
 class _Widget:
@@ -66,6 +67,27 @@ def test_settings_controller_refreshes_view_from_injected_state():
     assert controller._currency_rate_labels["USD"].text == "missing USD"
     assert controller._currency_auto_button.text == "settings_currency_auto_on"
     assert controller._currency_status.text == "NBP status"
+
+
+def test_dialog_identifies_build_before_feedback_in_both_languages():
+    for language, label in (("pl", "Wersja aplikacji"), ("en", "App version")):
+        version = translate(language, "settings_intro", version="1.5.18 (126)")
+        assert version == f"{label} 1.5.18 (126)"
+
+
+def test_settings_scroll_leaves_room_for_title_and_close_button_after_rotation():
+    for width, height in ((400, 800), (800, 400), (320, 640), (640, 320)):
+        dialog_width, scroll = _settings_size(width, height, 24, 1)
+        assert 0 < dialog_width <= width - 24
+        # KivyMD adds the title, 32dp outer padding, 24dp content gap and a 52dp footer.
+        assert 96 <= scroll <= 560
+        assert scroll + 24 + 32 + 24 + 52 <= height - 24
+
+
+def test_settings_scroll_respects_density_larger_title_and_tablet_limit():
+    _, scroll = _settings_size(1600, 800, 96, 2)
+    assert scroll + 96 + 2 * (32 + 24 + 52) <= 800 - 2 * 24
+    assert _settings_size(1200, 1800, 24, 1) == (560, 560)
 
 
 def test_settings_controller_close_releases_widget_references():

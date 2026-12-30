@@ -123,16 +123,17 @@ class FreezingTabController(
         )
 
     def set_mass_unit(self, unit: str) -> None:
+        """Restore the unit of a form whose numeric input is supplied separately."""
         normalized_unit = "t" if unit == "t" else "kg"
         if normalized_unit != self.mass_unit:
             self.invalidate_results()
-        self.mass_unit = normalized_unit
+        self._display_mass_unit(normalized_unit)
+
+    def _display_mass_unit(self, unit: str) -> None:
+        self.mass_unit = unit
         if self.view is not None:
             self.view.unit_button.text = self.mass_unit
             self._style_button(self.view.unit_button, "ice")
-
-    def toggle_mass_unit(self) -> None:
-        self.set_mass_unit("t" if self.mass_unit == "kg" else "kg")
 
     def refresh_texts(self) -> None:
         if self.view is None:

@@ -4,13 +4,16 @@ Ten przewodnik pomaga testerom wykonać realistyczny test Refrigeration Calc i
 przekazać użyteczną opinię. Nie służy do generowania pozornej aktywności.
 Zapisuj wyłącznie faktyczne użycie i prawdziwe zgłoszenia.
 
+W kompilacji z automatycznym przeliczaniem kg/t skorzystaj z
+[krótkiego zadania z porównaniem A/B i jednym PDF](TESTER_QUICKSTART_PL.md).
+
 ## Wiadomość do przekazania testerom
 
 > Zainstaluj lub zaktualizuj Refrigeration Calc wyłącznie przez link testu
 > zamkniętego Google Play. Użyj aplikacji tak, jak używałbyś jej w praktyce.
 > Sprawdź interesujące Cię obliczenia i napisz szczerze, co działa, co jest
-> nieczytelne albo czego brakuje. W Ustawieniach wybierz „Otwórz raport testowy
-> / opinię” albo prześlij prywatną opinię przez Google Play. Nie wpisuj danych
+> nieczytelne albo czego brakuje. W ustawieniach wybierz „Napisz e-mail”
+> albo „Opinia w Google Play”. Nie wpisuj danych
 > klientów, danych wrażliwych ani prawdziwych parametrów poufnego zlecenia.
 
 Nie wymagaj pozytywnej oceny. Potwierdzenie, że funkcja zadziałała, jest
@@ -33,6 +36,8 @@ Grupa jako całość powinna pokryć:
 9. Zamknięcie i ponowne uruchomienie aplikacji oraz skróty z ikony launchera.
 10. Zachowanie reklam, dostępu nagradzanego i ekranu PRO bez wykonywania
     niepotrzebnego zakupu.
+11. Zmianę jednostki kg/t bez zmiany masy partii, zapis A i edycję B w trybie
+    samolotowym oraz zgodność obu wariantów ze wspólnym PDF po restarcie.
 
 Test powinien obejmować więcej niż jedno uruchomienie, jeśli odpowiada to
 normalnemu użyciu testera. Bezcelowe klikanie lub sztuczne sesje nie stanowią

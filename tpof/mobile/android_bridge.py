@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from tpof import __version__
 from tpof.mobile.constants import IS_ANDROID
 from tpof.mobile.paths import FONT_PATH
 
@@ -45,6 +46,22 @@ class AndroidActivityBridge:
         if not self._is_android:
             raise RuntimeError("Android Activity is unavailable outside Android")
         return self._activity_loader()
+
+    def version_label(self) -> str:
+        """Distinguish installed builds of one release without identifying a device."""
+        if not self._is_android:
+            return __version__
+        try:
+            activity = self.activity()
+            info = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0)
+            # API 24–27 expose only the legacy integer field.
+            get_code = getattr(info, "getLongVersionCode", None)
+            code = get_code() if callable(get_code) else info.versionCode
+            if isinstance(code, int) and not isinstance(code, bool) and code > 0:
+                return f"{__version__} ({code})"
+        except Exception:
+            log.debug("Android build number unavailable", exc_info=True)
+        return __version__
 
     def set_active_ad_tab(self, tab: str) -> bool:
         if not self._is_android:

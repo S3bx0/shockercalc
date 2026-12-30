@@ -177,7 +177,9 @@ class AppControllerCompositionMixin:
             log_event=telemetry.log_event,
             record_exception=telemetry.record_exception,
         )
+        app_version = self._android.version_label()
         self._feedback_controller = UserFeedbackController(
+            app_version=app_version,
             translate=self._t,
             get_language=lambda: self._localization.language,
             open_email=self._android.open_feedback_email,
@@ -225,6 +227,7 @@ class AppControllerCompositionMixin:
             record_exception=telemetry.record_exception,
         )
         self._settings_dialog_controller = SettingsDialogController(
+            app_version=app_version,
             translate=self._t,
             style_button=self._theme_controller.style_button,
             card_bg=self._theme_controller.card_bg,

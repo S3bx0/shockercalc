@@ -10,6 +10,7 @@ from typing import Literal
 from tpof.core import FreezingResults
 from tpof.mobile.offline_jobs import CoolingSnapshot
 from tpof.mobile.tabs.freezing_view import FreezingTabView
+from tpof.mobile.validation import convert_mass_text
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,9 @@ class FreezingJobDraftMixin:
         self._job_source_variant = source_variant
         product = seed.product
         inputs = seed.inputs
-        mass = inputs.masa_kg / 1000 if seed.mass_unit == "t" else inputs.masa_kg
+        mass = str(inputs.masa_kg)
+        if seed.mass_unit == "t":
+            mass = convert_mass_text(mass, to_tonnes=True)
         self._set_job_form(_CalculationForm(
             product.kategoria,
             product.nazwa,

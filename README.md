@@ -5,7 +5,7 @@ doboru zaworów dekompresyjnych oraz szybkiej wyceny robocizny.
 
 **Aktualna wersja Android:** `1.5.18`
 
-**Stan jakości:** 539 testów automatycznych, statyczna kontrola Ruff i mypy,
+**Stan jakości:** testy automatyczne, statyczna kontrola Ruff i mypy,
 minimalne pokrycie 50%, audyt `pip-audit`, Gitleaks, Dependency Review oraz
 CodeQL dla Pythona i Javy. Podpisany AAB i biblioteki natywne przechodzą
 kontrole ABI, uprawnień i wyrównania stron 16 KB. Workflow wydania publikuje
@@ -34,9 +34,11 @@ uruchamiania, kompilowania ani modyfikowania programu.
 - prezentacja kosztów w PLN, EUR lub USD z kursami NBP i lokalnym cache
   do pracy bez połączenia,
 - wyszukiwanie produktów, ostatnie wybory i własne produkty użytkownika,
+- zlecenia offline z edycją wariantu B, porównaniem A/B i wspólnym PDF
+  ([zadanie dla testerów](docs/TESTER_QUICKSTART_PL.md)),
 - eksport i udostępnianie raportów PDF,
-- dobrowolny, ustrukturyzowany raport testowy przez edytowalny szkic e-mail:
-  obszar, rezultat, częstotliwość i wpływ problemu bez wysyłania w tle,
+- dobrowolny, edytowalny szkic e-maila z wersją aplikacji i pytaniami
+  o przebieg testu, bez automatycznej wysyłki,
 - bezpośredni, dobrowolny skrót do karty aplikacji w Google Play, aby tester
   mógł skorzystać z prywatnej opinii dla dewelopera,
 - skróty launchera otwierające bezpośrednio karty Chłodnicze, Zawory lub
@@ -245,18 +247,14 @@ ani dodatkowych zależności i respektują systemowe ograniczenie ruchu.
 
 ### Artefakty diagnostyczne Google Play
 
-Release workflow generuje dodatkowy artefakt `play-console-diagnostics`.
-Zawiera on:
+[Workflow wydania](.github/workflows/android-release.yml) domyślnie włącza R8.
+Przy uruchomieniu ręcznym odpowiada za to opcja `technical_diagnostics`.
+Przy wysłaniu tagu `v*` diagnostyka jest zawsze włączona.
 
-- `native-debug-symbols.zip`, jeśli Android Gradle Plugin wygeneruje osobny
-  plik symboli natywnych albo jeśli workflow znajdzie nieobcięte biblioteki
-  `.so` i zbuduje ZIP ręcznie,
-- `mapping.txt`, jeśli w przyszłości włączymy R8/ProGuard,
-- `README.txt` z informacją, co zostało znalezione w danym buildzie.
-
-Dla App Bundle ustawiamy `debugSymbolLevel = SYMBOL_TABLE`, więc symbole
-natywne powinny być dołączone bezpośrednio do AAB. R8/ProGuard jest obecnie
-wyłączony dla release p4a/Kivy, dlatego brak `mapping.txt` jest oczekiwany.
+Artefakt `refrigerationcalc-android-diagnostics-<numer>` zawiera `mapping.txt`
+z R8, oddzielny plik `native-debug-symbols.zip`, raport pokrycia bibliotek
+`native-symbol-coverage.json` oraz `build-evidence.json` z numerem kompilacji
+i sumami kontrolnymi. Do danego AAB używaj tylko plików z tej samej kompilacji.
 
 ## Plany rozwoju
 

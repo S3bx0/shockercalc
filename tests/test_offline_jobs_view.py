@@ -93,13 +93,70 @@ class _Action:
     variant: str = "primary"
 
 
+@pytest.mark.parametrize("language, decimal", [("pl", ","), ("en", ".")])
+def test_same_title_jobs_show_local_time_and_saved_variants_and_open_the_right_job(
+    monkeypatch,
+    language,
+    decimal,
+):
+    a = CoolingSnapshot.from_results(_result(), source="catalog")
+    b = CoolingSnapshot.from_results(
+        replace(
+            a.results,
+            produkt=replace(a.product, nazwa="Gruszki"),
+            inputs=replace(a.inputs, masa_kg=14),
+        ),
+        source="custom",
+        mass_unit="t",
+    )
+    morning = datetime(2026, 11, 27, 8, 24).astimezone()
+    afternoon = datetime(2026, 11, 27, 15, 42).astimezone()
+    first = CoolingJob("00000000-0000-0000-0000-000000000001", "Test", morning, morning, a)
+    second = replace(
+        first,
+        id="00000000-0000-0000-0000-000000000002",
+        updated_at=afternoon,
+        variant_b=b,
+    )
+    view = OfflineJobsView(get_language=lambda: language)
+    opened: list[CoolingJob] = []
+    rows: list[SimpleNamespace] = []
+
+    def column(**_):
+        children: list[object] = []
+        return SimpleNamespace(add_widget=children.append, children=children)
+
+    monkeypatch.setattr(view, "_column", column)
+    monkeypatch.setattr(view, "_button", _Action)
+    monkeypatch.setattr(view, "_label", lambda text, **_: text)
+    monkeypatch.setattr(view, "_open", lambda _, content, *_args: rows.extend(content.children))
+    view.open_list([second, first], on_open=opened.append)
+    latest, earlier = [
+        "\n".join(widget for widget in row.children if isinstance(widget, str)) for row in rows
+    ]
+    assert "15:42" in latest and "08:24" in earlier
+    assert f"A · Jabłka · 1250{decimal}00 kg" in earlier
+    assert f"A · Jabłka · 1250{decimal}00 kg" in latest
+    assert f"B · Gruszki · 0{decimal}014 t (14{decimal}00 kg)" in latest
+    assert "Gruszki" not in earlier
+    for row in rows:
+        next(widget for widget in row.children if isinstance(widget, _Action)).press()
+    assert opened == [second, first]
+
+
 @pytest.mark.parametrize(
     ("language", "has_b", "expected_actions", "expected_events"),
     [
         (
             "pl",
             False,
-            [("Utwórz B z A", "primary"), ("Eksportuj PDF", "muted")],
+            [("Utwórz B z A", "primary"), ("PDF wariantu A", "muted")],
+            ["close", "clone", "export"],
+        ),
+        (
+            "en",
+            False,
+            [("Create B from A", "primary"), ("Variant A PDF", "muted")],
             ["close", "clone", "export"],
         ),
         (
@@ -108,7 +165,7 @@ class _Action:
             [
                 ("Edytuj zapisany B", "primary"),
                 ("Przelicz B z A", "muted"),
-                ("Eksportuj PDF", "muted"),
+                ("Wspólny PDF A i B", "muted"),
             ],
             ["close", "edit", "close", "clone", "export"],
         ),
@@ -118,7 +175,7 @@ class _Action:
             [
                 ("Edit saved B", "primary"),
                 ("Recalculate B from A", "muted"),
-                ("Export PDF", "muted"),
+                ("Combined PDF for A and B", "muted"),
             ],
             ["close", "edit", "close", "clone", "export"],
         ),
@@ -144,7 +201,8 @@ def test_detail_opens_the_selected_variant_action(
 
     monkeypatch.setattr(view, "_column", lambda **_: SimpleNamespace(add_widget=widgets.append))
     monkeypatch.setattr(view, "_button", _Action)
-    for method in ("_label", "_result_row", "_paired_row", "_open"):
+    monkeypatch.setattr(view, "_label", lambda text, **_: text)
+    for method in ("_result_row", "_paired_row", "_open"):
         monkeypatch.setattr(view, method, lambda *_, **__: None)
     monkeypatch.setattr(view, "close", lambda: events.append("close"))
 
@@ -162,6 +220,12 @@ def test_detail_opens_the_selected_variant_action(
 
     actions = [widget for widget in widgets if isinstance(widget, _Action)]
     assert [(action.title, action.variant) for action in actions] == expected_actions
+    warning = (
+        "Zapis zastąpi dotychczasowy wariant B. Wariant A pozostanie bez zmian."
+        if language == "pl"
+        else "Saving will replace variant B. Variant A will stay unchanged."
+    )
+    assert (warning in widgets) == has_b
     for action in actions:
         action.press()
     assert events == expected_events

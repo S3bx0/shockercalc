@@ -9,25 +9,22 @@ from tpof.mobile.services.user_feedback import (
 )
 
 
-def test_feedback_draft_contains_structured_template_and_app_metadata():
+def test_feedback_draft_is_short_and_includes_build_and_optional_details():
     draft = build_feedback_draft(
         translate=lambda key, **kwargs: translate("pl", key, **kwargs),
         language="pl",
-        app_version="1.5.12",
+        app_version="1.5.18 (126)",
     )
 
     assert draft.recipient == CONTACT_EMAIL
-    assert "1.5.12" in draft.subject
-    assert "RODZAJ ZGŁOSZENIA" in draft.body
-    assert "TESTOWANY OBSZAR" in draft.body
-    assert "RZECZYWISTY REZULTAT" in draft.body
-    assert "CZĘSTOTLIWOŚĆ" in draft.body
-    assert "WPŁYW" in draft.body
-    assert "Szablon raportu: 2" in draft.body
-    assert "Aplikacja: Refrigeration Calc" in draft.body
-    assert "Wersja: 1.5.12" in draft.body
-    assert "Język aplikacji: pl" in draft.body
-    assert "Model urządzenia:" in draft.body
+    assert "1.5.18 (126)" in draft.subject
+    assert "Refrigeration Calc 1.5.18 (126)" in draft.body
+    assert "język pl" in draft.body
+    assert len(draft.body) < 500
+    for prompt in ("A/B", "offline", "PDF", "tokeny", "opcjonalnie", "danych klientów"):
+        assert prompt in draft.body
+    assert "Co się stało?" in draft.body
+    assert "Jaki był oczekiwany wynik?" in draft.body
     assert "android id" not in draft.body.casefold()
     assert "numer seryjny" not in draft.body.casefold()
 
@@ -36,13 +33,17 @@ def test_feedback_draft_is_localized_to_english():
     draft = build_feedback_draft(
         translate=lambda key, **kwargs: translate("en", key, **kwargs),
         language="en",
-        app_version="2.0.0",
+        app_version="1.5.18 (127)",
     )
 
-    assert draft.subject == "Refrigeration Calc 2.0.0 — test report / feedback"
-    assert "REPORT TYPE" in draft.body
-    assert "ACTUAL RESULT" in draft.body
-    assert "App language: en" in draft.body
+    assert "1.5.18 (127)" in draft.subject
+    assert "Refrigeration Calc 1.5.18 (127)" in draft.body
+    assert "language en" in draft.body
+    assert len(draft.body) < 500
+    for prompt in ("A/B", "offline", "PDF", "tokens", "optional", "customer data"):
+        assert prompt in draft.body
+    assert "What happened?" in draft.body
+    assert "What did you expect?" in draft.body
 
 
 def test_feedback_controller_opens_native_draft_and_logs_action():
@@ -60,13 +61,15 @@ def test_feedback_controller_opens_native_draft_and_logs_action():
         show_message=messages.append,
         log_event=lambda name, params=None: events.append((name, params)),
         record_exception=lambda exc, context: errors.append((exc, context)),
-        app_version="1.5.12",
+        app_version="1.5.18 (126)",
     )
 
     assert controller.open() is True
     assert opened[0][0] == CONTACT_EMAIL
+    assert "1.5.18 (126)" in opened[0][1]
+    assert "1.5.18 (126)" in opened[0][2]
     assert events == [
-        ("feedback_opened", {"channel": "email", "template_version": 2})
+        ("feedback_requested", {"channel": "email", "template_version": 3})
     ]
     assert messages == []
     assert errors == []
@@ -86,7 +89,7 @@ def test_feedback_controller_reports_missing_email_app():
 
     assert controller.open() is False
     assert messages == [
-        "The email app could not be opened. Contact: "
+        "The email app could not be opened. Contact "
         "milczarek.sebastian1988@gmail.com"
     ]
 
@@ -128,4 +131,4 @@ def test_feedback_controller_opens_google_play_without_sending_feedback():
 
     assert controller.open_google_play_feedback() is True
     assert opened == [GOOGLE_PLAY_PACKAGE_NAME]
-    assert events == [("feedback_opened", {"channel": "google_play"})]
+    assert events == [("feedback_requested", {"channel": "google_play"})]

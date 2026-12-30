@@ -3,6 +3,8 @@ from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 from tpof.core import Product
 from tpof.mobile.layout import compute_metrics
 from tpof.mobile.tabs.freezing import (
@@ -359,6 +361,80 @@ def test_freezing_controller_owns_product_and_mass_unit_state():
     assert view.unit_button.text == "t"
     assert state["recent"] == [("Mieso", "Szynka")]
     assert view.product_image.source == "/images/Szynka.png"
+
+
+@pytest.mark.parametrize(
+    ("kg", "tonnes"),
+    [
+        ("100", "0.1"),
+        ("1500,25", "1,50025"),
+        ("0.001", "0.000001"),
+        ("1000", "1"),
+        ("", ""),
+    ],
+)
+def test_mass_button_converts_quantity_in_both_directions(kg, tonnes):
+    controller, state = _controller()
+    view = controller.view
+    view.mass_input.text = kg
+    controller.toggle_mass_unit()
+    assert (view.mass_input.text, view.unit_button.text) == (tonnes, "t")
+    controller.toggle_mass_unit()
+    assert (view.mass_input.text, view.unit_button.text) == (kg, "kg")
+    assert not state["messages"]
+
+
+@pytest.mark.parametrize("raw", ["-", "1,2.3", "-5", "0", "NaN", "1e9999"])
+def test_invalid_mass_does_not_change_units_or_discard_input(raw):
+    controller, state = _controller()
+    view = controller.view
+    view.mass_input.text = raw
+    controller.toggle_mass_unit()
+    assert (view.mass_input.text, view.unit_button.text, controller.mass_unit) == (raw, "kg", "kg")
+    assert state["marked"][-1][0] is view.mass_input
+
+
+def test_mass_conversion_keeps_job_result_without_another_access_request():
+    controller, state = _controller()
+
+    class MassField:
+        # Match Kivy's synchronous text binding, including programmatic edits.
+        _text = "100"
+
+        @property
+        def text(self):
+            return self._text
+
+        @text.setter
+        def text(self, value):
+            self._text = value
+            controller.invalidate_results(self, value)
+
+    controller.view = replace(controller.view, mass_input=MassField())
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    assert controller.calculate()
+    original = controller.snapshot_for_job()
+    events = list(state["events"])
+    controller._ensure_product_access = lambda *_: pytest.fail("unexpected paid access")
+    controller.toggle_mass_unit()
+    converted = controller.snapshot_for_job()
+    assert converted is not None
+    assert converted == replace(original, id=converted.id, mass_unit="t")
+    assert state["events"] == events
+    controller.view.mass_input.text = "0,2"
+    assert controller.snapshot_for_job() is None
+
+
+def test_restoring_mass_unit_does_not_convert_the_previous_form():
+    controller, _state = _controller()
+    controller.select_category("Mieso")
+    controller.select_product("Szynka")
+    assert controller.calculate()
+    controller.set_mass_unit("t")
+    assert controller.view.mass_input.text == "100"
+    controller.set_mass_unit("kg")
+    assert controller.snapshot_for_job() is None
 
 
 def test_freezing_controller_displays_translated_product_but_keeps_canonical_name():
@@ -739,6 +815,23 @@ def test_edit_b_save_failure_keeps_draft_for_retry_without_new_access(tmp_path, 
     assert access_requests == [("Mieso", "Łopatka")]
     assert store.load(job.id).variant_b.inputs.czas_h == 42
     assert calculator.selected_product == "Szynka"
+
+
+@pytest.mark.parametrize("kg", ["1001", "1000.0001", "0.007"])
+def test_identical_batch_has_identical_results_after_unit_change_and_reloading_b(kg):
+    calculator, _state = _controller()
+    calculator.select_category("Mieso")
+    calculator.select_product("Szynka")
+    calculator.view.mass_input.text = kg
+    assert calculator.calculate()
+    original = calculator.last_results
+    calculator.toggle_mass_unit()
+    assert calculator.calculate()
+    assert calculator.last_results == original
+    seed = calculator.snapshot_for_job()
+    calculator.begin_job_variant("Test", seed, source_variant="B")
+    assert calculator.calculate()
+    assert calculator.last_results == original
 
 
 def test_freezing_controller_converts_tonnes_to_kilograms():

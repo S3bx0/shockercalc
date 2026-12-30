@@ -1,12 +1,58 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from tpof import __version__
 from tpof.mobile.android_bridge import AndroidActivityBridge
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _activity_with_package(info):
+    def get_info(package, flags):
+        assert package == "example.installed.app"
+        assert flags == 0
+        return info
+
+    return SimpleNamespace(
+        getPackageName=lambda: "example.installed.app",
+        getPackageManager=lambda: SimpleNamespace(getPackageInfo=get_info),
+    )
+
+
+@pytest.mark.parametrize(
+    "info, expected",
+    [
+        (SimpleNamespace(getLongVersionCode=lambda: 2**32 + 126, versionCode=126), 2**32 + 126),
+        (SimpleNamespace(versionCode=121), 121),
+    ],
+)
+def test_version_label_reads_own_installed_build_number(info, expected):
+    bridge = AndroidActivityBridge(
+        is_android=True, activity_loader=lambda: _activity_with_package(info)
+    )
+    assert bridge.version_label() == f"{__version__} ({expected})"
+
+
+@pytest.mark.parametrize("code", [0, -1, None, "invalid", True])
+def test_version_label_omits_invalid_build_number(code):
+    bridge = AndroidActivityBridge(
+        is_android=True,
+        activity_loader=lambda: _activity_with_package(SimpleNamespace(versionCode=code)),
+    )
+    assert bridge.version_label() == __version__
+
+
+def test_version_label_falls_back_off_android_and_when_package_manager_is_missing():
+    desktop = AndroidActivityBridge(
+        is_android=False, activity_loader=lambda: pytest.fail("Desktop attempted to load Android")
+    )
+    unavailable = AndroidActivityBridge(is_android=True, activity_loader=lambda: object())
+    assert desktop.version_label() == __version__
+    assert unavailable.version_label() == __version__
 
 
 class FakeActivity:

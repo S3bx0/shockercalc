@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from tpof import __version__
 from tpof.mobile.constants import BRAND_ICE
 from tpof.mobile.currency import (
     SUPPORTED_DISPLAY_CURRENCIES,
@@ -14,6 +15,17 @@ from tpof.mobile.currency import (
 )
 
 log = logging.getLogger(__name__)
+
+
+def _settings_size(
+    width: float, height: float, title_height: float, density: float
+) -> tuple[float, float]:
+    """Return the dialog width and the height available for scrolling."""
+    margin = 24 * density
+    # KivyMD 1.2 adds outer padding, a gap above custom content and the button row.
+    fixed_height = title_height + (32 + 24 + 52) * density
+    scroll = min(560 * density, height * 0.68, height - fixed_height - margin)
+    return max(1, min(560 * density, width - margin)), max(1, scroll)
 
 
 class SettingsDialogController:
@@ -36,7 +48,9 @@ class SettingsDialogController:
         on_open_feedback: Callable[[], object],
         on_open_google_play_feedback: Callable[[], object],
         on_open_legal: Callable[[], None],
+        app_version: str = __version__,
     ) -> None:
+        self._app_version = app_version
         self._translate = translate
         self._style_button = style_button
         self._card_bg = card_bg
@@ -102,6 +116,7 @@ class SettingsDialogController:
 
         self.close()
         try:
+            from kivy.clock import Clock
             from kivy.core.window import Window
             from kivy.metrics import dp
             from kivymd.uix.boxlayout import MDBoxLayout
@@ -119,8 +134,8 @@ class SettingsDialogController:
             content.bind(minimum_height=content.setter("height"))
             content.add_widget(
                 MDLabel(
-                    text=self._translate("settings_intro"),
-                    theme_text_color="Hint",
+                    text=self._translate("settings_intro", version=self._app_version),
+                    theme_text_color="Primary",
                     font_style="Body2",
                     adaptive_height=True,
                 )
@@ -346,12 +361,11 @@ class SettingsDialogController:
 
             settings_scroll = MDScrollView(
                 size_hint=(1, None),
-                height=max(dp(300), min(dp(560), Window.height * 0.68)),
                 do_scroll_x=False,
             )
             settings_scroll.add_widget(content)
             self.refresh()
-            self._dialog = MDDialog(
+            dialog = MDDialog(
                 title=self._translate("settings_title"),
                 type="custom",
                 content_cls=settings_scroll,
@@ -359,12 +373,34 @@ class SettingsDialogController:
                     MDFlatButton(
                         text=self._translate("close"),
                         size_hint_y=None,
-                        height=dp(48),
+                        _min_height=dp(48),
                         on_release=self.close,
                     ),
                 ],
             )
-            self._dialog.open()
+
+            def resize(*_args: object) -> None:
+                dialog.width, settings_scroll.height = _settings_size(
+                    Window.width, Window.height, dialog.ids.title.height, dp(1)
+                )
+                dialog.update_height()
+
+            # KivyMD otherwise uses the previous dialog height as a minimum width.
+            Window.unbind(on_resize=dialog.update_width)
+            after_resize = Clock.create_trigger(resize, 0)
+
+            def dismiss(*_args: object) -> None:
+                Window.unbind(size=after_resize, on_resize=after_resize)
+                dialog.ids.title.unbind(height=after_resize)
+                after_resize.cancel()
+
+            dialog.bind(on_dismiss=dismiss)
+            dialog.ids.container.bind(height=dialog.setter("height"))
+            dialog.ids.title.bind(height=after_resize)
+            Window.bind(size=after_resize, on_resize=after_resize)
+            resize()
+            self._dialog = dialog
+            dialog.open()
             return True
         except Exception:
             log.exception("Ustawienia aplikacji")

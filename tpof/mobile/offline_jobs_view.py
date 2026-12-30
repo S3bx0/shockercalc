@@ -38,7 +38,9 @@ _LABELS = {
         "clone": "Utwórz B z A",
         "edit_b": "Edytuj zapisany B",
         "clone_again": "Przelicz B z A",
-        "export": "Eksportuj PDF",
+        "replace_b": "Zapis zastąpi dotychczasowy wariant B. Wariant A pozostanie bez zmian.",
+        "export_a": "PDF wariantu A",
+        "export": "Wspólny PDF A i B",
         "back": "Wróć do zleceń",
         "inputs": "Dane wejściowe",
         "stages": "Wyniki etapów",
@@ -74,7 +76,9 @@ _LABELS = {
         "clone": "Create B from A",
         "edit_b": "Edit saved B",
         "clone_again": "Recalculate B from A",
-        "export": "Export PDF",
+        "replace_b": "Saving will replace variant B. Variant A will stay unchanged.",
+        "export_a": "Variant A PDF",
+        "export": "Combined PDF for A and B",
         "back": "Back to jobs",
         "inputs": "Inputs",
         "stages": "Stage results",
@@ -209,13 +213,16 @@ class OfflineJobsView:
             content.add_widget(self._label(labels["unreadable"]))
         if not jobs and not unreadable_ids:
             content.add_widget(self._label(labels["empty"]))
+        date_format = "%Y-%m-%d %H:%M" if language == "en" else "%d.%m.%Y %H:%M"
         for job in jobs:
             line = self._column(spacing=4)
             line.add_widget(self._label(job.title, strong=True))
-            status = labels["a_and_b" if job.variant_b is not None else "a_only"]
-            date_format = "%Y-%m-%d" if language == "en" else "%d.%m.%Y"
-            updated = job.updated_at.astimezone().strftime(date_format)
-            line.add_widget(self._label(f"{updated} · {status}"))
+            summary = [job.updated_at.astimezone().strftime(date_format)]
+            for letter, variant in (("A", job.variant_a), ("B", job.variant_b)):
+                if variant is not None:
+                    mass = format_cooling_mass(variant, language)
+                    summary.append(f"{letter} · {variant.product.nazwa} · {mass}")
+            line.add_widget(self._label("\n".join(summary)))
             line.add_widget(self._button(labels["open"], partial(open_job, job)))
             content.add_widget(line)
         self._open(labels["jobs"], content, labels["close"], self.close)
@@ -292,11 +299,13 @@ class OfflineJobsView:
 
         clone = partial(start_variant, on_clone)
         if has_b:
+            content.add_widget(self._label(labels["replace_b"]))
             content.add_widget(self._button(labels["edit_b"], partial(start_variant, on_edit_b)))
             content.add_widget(self._button(labels["clone_again"], clone, "muted"))
         else:
             content.add_widget(self._button(labels["clone"], clone))
-        content.add_widget(self._button(labels["export"], lambda: on_export(job), "muted"))
+        export_label = labels["export" if has_b else "export_a"]
+        content.add_widget(self._button(export_label, lambda: on_export(job), "muted"))
         content.add_widget(self._label(labels["compare" if has_b else "summary_a"], strong=True))
         if comparison.process_times_note:
             content.add_widget(self._label(comparison.process_times_note))
