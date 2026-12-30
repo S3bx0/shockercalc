@@ -14,12 +14,15 @@ class FreezingResultsPresentationMixin:
     """Render and clear freezing results without owning calculations."""
 
     _translate: Callable[..., str]
+    _display_product: Callable[[str | None], str]
     clear_validation: Callable[[], None]
     refresh_job_actions: Callable[[], None]
+    form_changed: Callable[..., None]
 
     last_results: FreezingResults | None
     view: FreezingTabView | None
     _converting_mass = False
+    _example_active = False
 
     def total_text(self, total: float | None = None) -> str:
         value = "—" if total is None else f"{total:.2f}"
@@ -35,6 +38,13 @@ class FreezingResultsPresentationMixin:
             return
         total = results.P_total_kW or 0.0
         self.view.total_label.text = self.total_text(total)
+        if self._example_active:
+            data = results.inputs
+            self.view.results_title_label.text = self._translate("example_result")
+            self.view.example_caption.text = self._translate(
+                "example_caption", product=self._display_product(results.produkt.nazwa),
+                mass=data.masa_kg, start=data.T_pocz_C, end=data.T_konc_C, hours=data.czas_h,
+            )
         notes = []
         if results.T_zam_szacunkowy:
             notes.append(self._translate(
@@ -59,11 +69,10 @@ class FreezingResultsPresentationMixin:
             try:
                 from kivy.metrics import dp
 
-                self.view.scroll.scroll_to(
-                    self.view.results_card,
-                    padding=dp(12),
-                    animate=True,
-                )
+                target = self.view.results_card
+                if self._example_active and target.height + dp(24) > self.view.scroll.height:
+                    target = self.view.total_area
+                self.view.scroll.scroll_to(target, padding=12, animate=True)
             except Exception:  # pragma: no cover - cosmetic only
                 pass
 
@@ -74,13 +83,18 @@ class FreezingResultsPresentationMixin:
             return
         if self.last_results is not None:
             self.clear_results()
+        if args:
+            self.form_changed()
 
     def clear_results(self) -> None:
         self.last_results = None
+        self._example_active = False
         self.refresh_job_actions()
         if self.view is None:
             return
         self.view.total_label.text = self.total_text()
+        self.view.results_title_label.text = self._translate("result")
+        self.view.example_caption.text = ""
         self.view.calculation_note.text = ""
         for key, stage in self.view.stages.items():
             stage.bar.value = 0

@@ -23,6 +23,18 @@ class FreezingTabPresentationMixin:
 
     mass_unit: str
     view: FreezingTabView | None
+    _result_sizes: tuple[float, float] | None = None
+
+    def fit_total_area(self, *_args: object) -> None:
+        """Allow the power and the example inputs to wrap independently."""
+        if self.view is None or self._result_sizes is None:
+            return
+        card, total = self._result_sizes
+        view = self.view
+        required = view.total_label.texture_size[1] + view.example_caption.height
+        extra = max(0, required - total)
+        view.total_area.height = total + extra
+        view.results_card.height = card + extra
 
     def apply_theme(self) -> None:
         if self.view is None:
@@ -37,6 +49,7 @@ class FreezingTabPresentationMixin:
             (self.view.pdf_button, "ice"),
             (self.view.clear_button, "dark"),
             (self.view.job_open_button, "muted"),
+            (self.view.example_button, "ice"),
             (self.view.job_save_button, "ice"),
         ):
             self._style_button(button, variant)
@@ -138,7 +151,7 @@ class FreezingTabPresentationMixin:
         )
         view.results_card.padding = card_padding
         view.results_card.spacing = metrics["results_spacing"]
-        view.results_card.height = metrics["results_h"]
+        self._result_sizes = metrics["results_h"], metrics["total_h"]
         view.results_title_row.height = metrics["title_h"]
         view.results_title_label.font_size = f'{metrics["title_sp"]}sp'
         view.action_row.orientation = (
@@ -162,14 +175,15 @@ class FreezingTabPresentationMixin:
             button.size_hint_x = (
                 1 if metrics["action_vertical"] else horizontal_width
             )
+            button._min_height = metrics["action_button_h"]
             button.height = metrics["action_button_h"]
             button.font_size = f'{metrics["action_sp"]}sp'
-        for button in (view.job_open_button, view.job_save_button):
+        for button in (view.example_button, view.job_open_button, view.job_save_button):
             button._min_height = metrics["action_button_h"]
             button.font_size = f'{metrics["action_sp"]}sp'
         view.job_draft_label.font_size = f'{metrics["body_sp"]}sp'
-        view.total_label.height = metrics["total_h"]
         view.total_label.font_size = f'{metrics["total_sp"]}sp'
+        self.fit_total_area()
         for stage in view.stages.values():
             stage.row.height = metrics["stage_row_h"]
             stage.head.height = metrics["stage_head_h"]

@@ -28,6 +28,10 @@ uruchamiania, kompilowania ani modyfikowania programu.
 ## Najważniejsze funkcje
 
 - obliczanie mocy chłodniczej i mroźniczej dla produktów spożywczych,
+- przycisk „Oblicz przykład” na pustej karcie „Chłodnicze” z darmowym
+  obliczeniem dla 100 kg agrestu,
+- lokalny zapis niedokończonych danych kalkulatora chłodniczego, również
+  podczas edycji B. Po restarcie użytkownik sam uruchamia obliczenie,
 - dobór liczby zaworów dekompresyjnych,
 - kalkulator robocizny, dojazdów i kosztów organizacyjnych z interaktywnym
   wykresem struktury kosztów,

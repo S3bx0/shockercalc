@@ -39,6 +39,7 @@ class FreezingProductSelectionMixin:
     selected_product: str | None
     view: FreezingTabView | None
     invalidate_results: Callable[..., None]
+    form_changed: Callable[..., None]
     _forget_job_product: Callable[[], bool]
 
     _category_menu: Any | None
@@ -104,6 +105,7 @@ class FreezingProductSelectionMixin:
         self.selected_product = None
         self.refresh_calculation_cost()
         self.invalidate_results()
+        self.form_changed()
         if self.view is not None:
             self.view.category_button.text = self._display_category(category)
             self.view.product_button.text = self._translate("choose_product")
@@ -123,6 +125,7 @@ class FreezingProductSelectionMixin:
             self.invalidate_results()
         self.selected_product = name
         self.refresh_calculation_cost()
+        self.form_changed()
         self._add_recent_product(self.selected_category, name)
         if self.view is not None:
             self.view.product_button.text = self._display_product(name)
@@ -141,6 +144,7 @@ class FreezingProductSelectionMixin:
         self.select_category(product.kategoria)
         self.selected_product = product.nazwa
         self.refresh_calculation_cost()
+        self.form_changed()
         self._add_recent_product(product.kategoria, product.nazwa)
         if self.view is not None:
             self.view.product_button.text = self._display_product(product.nazwa)

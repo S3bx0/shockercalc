@@ -15,6 +15,7 @@ from tpof.core import (
     calculate_freezing,
     find_product,
 )
+from tpof.mobile.catalog import _mobile_product_names
 from tpof.mobile.constants import (
     ABSOLUTE_ZERO_C,
     TEMP_HIGH_ERROR_C,
@@ -23,7 +24,9 @@ from tpof.mobile.constants import (
     TEMP_LOW_STRONG_WARNING_C,
     TEMP_LOW_WARNING_C,
 )
-from tpof.mobile.tabs.freezing_job_draft import FreezingJobDraftMixin
+from tpof.mobile.entitlements import FREE_PRODUCTS_PER_CATEGORY
+from tpof.mobile.freezing_draft import FreezingForm
+from tpof.mobile.tabs.freezing_job_draft import EMPTY_FORM, FreezingJobDraftMixin
 from tpof.mobile.tabs.freezing_view import FreezingTabView
 from tpof.mobile.validation import convert_mass_text, parse_mass_kg
 
@@ -48,6 +51,7 @@ class FreezingCalculationWorkflowMixin(FreezingJobDraftMixin):
     _mark_field_error: Callable[[Any, str | None], None]
     _display_mass_unit: Callable[[str], None]
     _converting_mass: bool
+    _example_active: bool
     _show_message: Callable[[str], None]
     _announce_result: Callable[[str], bool]
     _log_event: Callable[[str, Mapping[str, object] | None], None]
@@ -55,6 +59,7 @@ class FreezingCalculationWorkflowMixin(FreezingJobDraftMixin):
     _ensure_product_access: Callable[[str, str, Callable[[], None]], bool]
     _is_custom_product: Callable[[str, str], bool]
     clear_results: Callable[[], None]
+    reset_inputs: Callable[[], None]
     invalidate_results: Callable[..., None]
 
     selected_category: str | None
@@ -63,11 +68,52 @@ class FreezingCalculationWorkflowMixin(FreezingJobDraftMixin):
     last_results: FreezingResults | None
     view: FreezingTabView | None
 
+    def run_example(self) -> bool:
+        """Use the ordinary calculation path, but never offer a paid example."""
+        if self.view is None or self._job_title is not None or self.current_form() != EMPTY_FORM:
+            return False
+        category, product = "owoce", "Agrest"
+        free = _mobile_product_names(self._catalog, category)[:FREE_PRODUCTS_PER_CATEGORY]
+        if product not in free or self._is_custom_product(category, product):
+            self._show_message(self._translate("example_unavailable"))
+            return False
+        self._set_form(FreezingForm(category, product, "kg", ("100", "15", "-18", "8")))
+        self._example_active = True
+        return self.calculate()
+
+    def clear_form(self) -> None:
+        if self._job_title is None:
+            self._set_form(EMPTY_FORM)
+            if self.view is not None:
+                self.view.scroll.scroll_y = 1
+        else:
+            # Clearing inputs is distinct from cancelling the B editor.
+            self.reset_inputs()
+        self.form_changed(immediate=True)
+
+    def restore_form(self, form: FreezingForm) -> None:
+        category = form.category if form.category in self._catalog else None
+        product = form.product
+        if category is None or product not in _mobile_product_names(self._catalog, category):
+            product = None
+        self._set_form(FreezingForm(category, product, form.mass_unit, form.fields))
+        missing = category != form.category or product != form.product
+        self.set_form_notice("form_missing_product" if missing else "form_restored")
+
+    def restore_variant_fields(self, form: FreezingForm, *, use_seed: bool) -> None:
+        if use_seed:
+            self._set_form(form)
+            self.set_form_notice("form_restored")
+        else:
+            self._forget_job_product()
+            self.restore_form(form)
+
     def toggle_mass_unit(self) -> None:
         """Convert the displayed value without rerunning a paid calculation."""
         unit = "t" if self.mass_unit == "kg" else "kg"
         if self.view is None or not self.view.mass_input.text.strip():
             self.set_mass_unit(unit)
+            self.form_changed()
             return
         field = self.view.mass_input
         try:
@@ -83,6 +129,7 @@ class FreezingCalculationWorkflowMixin(FreezingJobDraftMixin):
         finally:
             self._converting_mass = False
         self._display_mass_unit(unit)
+        self.form_changed()
 
     def clear_validation(self) -> None:
         if self.view is None:

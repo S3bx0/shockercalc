@@ -60,10 +60,15 @@ class FreezingTabView:
     calculate_button: Any
     pdf_button: Any
     clear_button: Any
+    total_area: Any
+    example_caption: Any
     total_label: Any
     calculation_note: Any
     stages: dict[str, FreezingStageView]
     job_open_button: Any
+    job_actions: Any
+    example_button: Any
+    form_notice: Any
     job_save_button: Any
     job_draft_label: Any
 
@@ -111,12 +116,25 @@ class FreezingTabViewCompositionMixin:
         job_open_button = MDRaisedButton(
             size_hint=(1, None), _min_height=dp(48), text=self._translate("jobs"),
         )
+        example_button = MDRaisedButton(
+            size_hint=(1, None), _min_height=dp(48), text=self._translate("run_example"),
+            on_release=lambda *_: self.run_example(),
+        )
         job_draft_label = MDLabel(size_hint_y=None, height=0)
-        job_draft_label.bind(width=lambda label, width: setattr(label, "text_size", (width, None)))
-        job_draft_label.bind(texture_size=lambda label, size: setattr(label, "height", size[1]))
+        form_notice = MDLabel(size_hint_y=None, height=0, font_style="Body2")
+        for notice in (job_draft_label, form_notice):
+            notice.bind(width=lambda label, width: setattr(label, "text_size", (width, None)))
+            notice.bind(texture_size=lambda label, size: setattr(
+                label, "height", size[1] + dp(8) if label.text else 0
+            ))
+        job_actions = MDBoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8))
+        job_actions.bind(minimum_height=job_actions.setter("height"))
+        job_actions.add_widget(example_button)
+        job_actions.add_widget(job_open_button)
         jobs_start = MDBoxLayout(orientation="vertical", size_hint_y=None)
         jobs_start.bind(minimum_height=jobs_start.setter("height"))
-        jobs_start.add_widget(job_open_button)
+        jobs_start.add_widget(job_actions)
+        jobs_start.add_widget(form_notice)
         jobs_start.add_widget(job_draft_label)
         content.add_widget(jobs_start)
 
@@ -376,7 +394,7 @@ class FreezingTabViewCompositionMixin:
             font_size="14sp",
             md_bg_color=(0.16, 0.19, 0.23, 1),
             pos_hint={"center_y": 0.5},
-            on_release=lambda *_: self.reset_inputs(),
+            on_release=lambda *_: self.clear_form(),
             theme_text_color="Custom",
             text_color=(1.0, 0.55, 0.55, 1),
         )
@@ -389,12 +407,22 @@ class FreezingTabViewCompositionMixin:
             text=self.total_text(),
             font_style="H6",
             halign="center",
-            size_hint_y=None,
-            height=dp(46),
             theme_text_color="Custom",
             text_color=self.result_color(),
         )
-        results_card.add_widget(total_label)
+        total_area = MDBoxLayout(orientation="vertical", size_hint_y=None, height=dp(46))
+        example_caption = MDLabel(
+            font_style="Body2", theme_text_color="Secondary", halign="center",
+            size_hint_y=None, height=0,
+        )
+        example_caption.bind(texture_size=lambda label, size: setattr(
+            label, "height", size[1] if label.text else 0
+        ))
+        total_area.add_widget(total_label)
+        total_area.add_widget(example_caption)
+        total_label.bind(texture_size=self.fit_total_area)
+        example_caption.bind(height=self.fit_total_area)
+        results_card.add_widget(total_area)
 
         stages: dict[str, FreezingStageView] = {}
         for key, label_key in (
@@ -505,10 +533,15 @@ class FreezingTabViewCompositionMixin:
             calculate_button=calculate_button,
             pdf_button=pdf_button,
             clear_button=clear_button,
+            total_area=total_area,
+            example_caption=example_caption,
             total_label=total_label,
             calculation_note=calculation_note,
             stages=stages,
             job_open_button=job_open_button,
+            job_actions=job_actions,
+            example_button=example_button,
+            form_notice=form_notice,
             job_save_button=job_save_button,
             job_draft_label=job_draft_label,
         )

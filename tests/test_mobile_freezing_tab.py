@@ -130,6 +130,7 @@ def test_freezing_theme_and_layout_have_a_separate_presentation_boundary():
 class _Widget:
     def __init__(self, text=""):
         self.text = text
+        self.texture_size = (0, 0)
         self.hint_text = ""
         self.helper_text = ""
         self.helper_text_mode = ""
@@ -143,8 +144,11 @@ class _Widget:
         self.children = []
         self.scroll_y = 0
 
-    def add_widget(self, widget):
-        self.children.append(widget)
+    def add_widget(self, widget, index=0):
+        self.children.insert(index, widget)
+
+    def remove_widget(self, widget):
+        self.children.remove(widget)
 
     def clear_widgets(self):
         self.children.clear()
@@ -221,9 +225,14 @@ def _view() -> FreezingTabView:
         calculate_button=_Widget(),
         pdf_button=_Widget(),
         clear_button=_Widget(),
+        total_area=_Widget(),
+        example_caption=_Widget(),
         total_label=_Widget(),
         calculation_note=_Widget(),
         job_open_button=_Widget(),
+        job_actions=_Widget(),
+        example_button=_Widget(),
+        form_notice=_Widget(),
         job_save_button=_Widget(),
         job_draft_label=_Widget(),
         stages={
@@ -606,6 +615,234 @@ class _JobsView:
         self.clone = lambda: on_clone(job)
         self.export = lambda: on_export(job)
         self.edit_b = None if on_edit_b is None else lambda: on_edit_b(job)
+
+
+def _blank_calculator():
+    from tpof.core import load_products
+
+    calculator, state = _controller()
+    calculator._catalog = load_products(ROOT / "assets" / "Table3.json")
+    calculator._categories = list(calculator._catalog)
+    for field in calculator.view.input_fields:
+        field.text = ""
+    calculator.refresh_texts()
+    return calculator, state
+
+
+def test_example_runs_a_real_free_calculation_without_adding_a_recent_selection():
+    from tpof.mobile.catalog import _mobile_product_names
+    from tpof.mobile.entitlements import FREE_PRODUCTS_PER_CATEGORY
+    from tpof.mobile.i18n import translate
+
+    calculator, state = _blank_calculator()
+    calculator._translate = lambda key, **kwargs: translate("pl", key, **kwargs)
+    view = calculator.view
+    calls = []
+
+    def free_only(category, product, publish):
+        index = _mobile_product_names(calculator._catalog, category).index(product)
+        assert index < FREE_PRODUCTS_PER_CATEGORY
+        calls.append((category, product))
+        publish()
+        return True
+
+    calculator._ensure_product_access = free_only
+    assert view.example_button in view.job_actions.children
+    assert calculator.run_example()
+    assert calls == [("owoce", "Agrest")]
+    assert tuple(field.text for field in view.input_fields) == ("100", "15", "-18", "8")
+    assert calculator.last_results.P_total_kW == pytest.approx(1.3531909722)
+    assert view.results_title_label.text == "Wynik przykładu"
+    assert view.example_caption.text == "Agrest · 100 kg · 15 do -18 °C · 8 h"
+    assert not view.job_save_button.disabled
+    assert not state["recent"]
+    assert view.example_button.disabled
+    assert not calculator.run_example()
+    assert len(calls) == 1
+    view.scroll.scroll_y = 0
+    calculator.clear_form()
+    assert calculator.selected_category is None and calculator.last_results is None
+    assert not view.example_button.disabled
+    assert not view.example_caption.text and view.scroll.scroll_y == 1
+
+
+def test_example_caption_tracks_language_and_disappears_on_edit():
+    from tpof.mobile.i18n import translate
+
+    calculator, _ = _blank_calculator()
+    assert calculator.run_example()
+    calculator._translate = lambda key, **kwargs: translate("en", key, **kwargs)
+    calculator._display_product = lambda name: "Gooseberries"
+    calculator.refresh_texts()
+    assert calculator.view.example_caption.text == "Gooseberries · 100 kg · 15 to -18 °C · 8 h"
+    calculator.view.time_input.text = "6"
+    calculator.invalidate_results(calculator.view.time_input, "6")
+    assert calculator.view.results_title_label.text == translate("en", "result")
+    assert not calculator.view.example_caption.text
+
+
+def test_example_refuses_a_moved_or_locked_product():
+    calculator, state = _blank_calculator()
+    calculator._catalog["owoce"].reverse()
+    calculator._ensure_product_access = lambda *_: pytest.fail("unexpected token request")
+    assert not calculator.run_example()
+    assert calculator.selected_category is None and not state["events"]
+
+
+def test_example_never_replaces_partial_inputs_or_a_variant():
+    calculator, _ = _blank_calculator()
+    calculator.view.time_input.text = "3,"
+    calculator.invalidate_results(calculator.view.time_input, "3,")
+    assert not calculator.run_example()
+    assert calculator.view.time_input.text == "3,"
+    calculator.clear_form()
+    assert calculator.run_example()
+    seed = calculator.snapshot_for_job()
+    calculator.begin_job_variant("Z", seed)
+    calculator.reset_inputs()
+    assert not calculator.run_example()
+    assert calculator.view.mass_input.text == ""
+
+
+def _draft_session(tmp_path):
+    from tpof.mobile.freezing_autosave import FreezingAutosave
+    from tpof.mobile.freezing_draft import FreezingDraftStore
+    from tpof.mobile.offline_jobs import CoolingJobStore
+    from tpof.mobile.offline_jobs_controller import OfflineJobsController
+
+    calculator, state = _blank_calculator()
+    view = _JobsView()
+    store = FreezingDraftStore(tmp_path / "draft.json")
+    pending = []
+
+    class Timer:
+        def __init__(self, callback, delay):
+            assert 0 < delay < 1
+            self.callback = callback
+            pending.append(self)
+
+        def cancel(self):
+            pending.remove(self)
+
+    jobs = OfflineJobsController(
+        store=CoolingJobStore(tmp_path / "jobs"), view=view, calculator=calculator,
+        translate=lambda key: key, show_message=state["messages"].append, export=lambda _: None,
+        on_variant_changed=lambda: autosave.flush(),
+    )
+    autosave = FreezingAutosave(calculator, jobs, store, schedule_once=Timer)
+    autosave.start()
+    return calculator, state, jobs, view, store, autosave, pending
+
+
+def test_draft_debounces_input_and_restores_raw_text_without_charging(tmp_path):
+    calc, _, _, _, store, autosave, pending = _draft_session(tmp_path)
+    calc.select_category("owoce")
+    calc.select_product("Agrest")
+    calc.toggle_mass_unit()
+    for field, raw in zip(calc.view.input_fields, ("0,1", "12,", "-", "")):
+        field.text = raw
+        calc.invalidate_results(field, raw)
+    assert len(pending) == 1 and store.load() is None
+    pending[0].callback(0)
+    assert store.load().main.fields == ("0,1", "12,", "-", "")
+    calc.view.time_input.text = "6"
+    calc.invalidate_results(calc.view.time_input, "6")
+    autosave.flush()
+    assert not pending
+    new, state, _, _, store, autosave, pending = _draft_session(tmp_path)
+    assert new.mass_unit == "t" and new.selected_product == "Agrest"
+    assert tuple(f.text for f in new.view.input_fields) == ("0,1", "12,", "-", "6")
+    assert not state["events"] and not state["recent"] and not pending
+    assert new.snapshot_for_job() is None and new.view.job_save_button.disabled
+    assert new.view.form_notice.text == "form_restored"
+    assert not new.run_example()
+    new.clear_form()
+    assert store.load() is None and not pending
+    assert not _draft_session(tmp_path)[0].view.example_button.disabled
+
+
+def test_completed_example_and_successful_calculations_leave_no_history(tmp_path):
+    calc, _, _, _, store, autosave, pending = _draft_session(tmp_path)
+    assert calc.run_example()
+    autosave.flush()
+    assert not store.path.exists()
+    calc.view.time_input.text = "6"
+    calc.invalidate_results(calc.view.time_input, "6")
+    autosave.flush()
+    assert store.load() is not None
+    assert calc.calculate()
+    assert not pending and not store.path.exists()
+
+
+def test_draft_recovers_b_and_cancel_returns_to_previous_unfinished_form(tmp_path):
+    calc, _, jobs, view, store, autosave, _ = _draft_session(tmp_path)
+    assert calc.run_example()
+    jobs.save_calculation()
+    view.save_title("Agrest 01")
+    original = view.job
+    calc.view.mass_input.text = "25,"
+    calc.invalidate_results(calc.view.mass_input, "25,")
+    view.clone()
+    calc.view.time_input.text = "3,"
+    calc.invalidate_results(calc.view.time_input, "3,")
+    autosave.flush()
+    assert store.load().variant.form.fields[-1] == "3,"
+    calc, state, jobs, view, store, _, _ = _draft_session(tmp_path)
+    assert "Agrest 01" in calc.view.job_draft_label.text
+    assert calc.view.time_input.text == "3," and calc.last_results is None
+    assert not state["events"]
+    jobs.open_jobs()
+    assert view.job == original
+    assert calc.view.mass_input.text == "25,"
+    assert store.load().variant is None
+
+
+def test_failed_autosave_does_not_break_calculation_and_retries(tmp_path, monkeypatch):
+    calc, _, _, _, store, autosave, _ = _draft_session(tmp_path)
+    calc.select_category("owoce")
+    with monkeypatch.context() as patch:
+        def fail(_draft):
+            raise OSError("storage full")
+        patch.setattr(store, "save", fail)
+        autosave.flush()
+        assert calc.view.form_notice.text == "form_save_failed"
+    autosave.flush()
+    assert store.load().main.category == "owoce"
+    assert not calc.view.form_notice.text
+
+
+def test_missing_product_restores_inputs_and_requires_a_new_selection(tmp_path):
+    from tpof.mobile.freezing_draft import FreezingDraft, FreezingDraftStore, FreezingForm
+
+    record = FreezingForm("owoce", "Removed", "t", ("1,", "5", "-2", ""))
+    FreezingDraftStore(tmp_path / "draft.json").save(FreezingDraft(record))
+    calc, state, _, _, store, autosave, _ = _draft_session(tmp_path)
+    assert calc.selected_category == "owoce" and calc.selected_product is None
+    assert calc.view.form_notice.text == "form_missing_product"
+    assert store.load().main == replace(record, product=None)
+    assert not state["events"]
+    calc.view.time_input.text = "7"
+    autosave.start()
+    assert calc.view.time_input.text == "7"
+
+
+def test_newer_b_is_not_replaced_by_a_stale_autosave(tmp_path):
+    from tpof.mobile.offline_jobs import CoolingJobStore
+
+    calc, _, jobs, view, _, autosave, _ = _draft_session(tmp_path)
+    assert calc.run_example()
+    jobs.save_calculation()
+    view.save_title("Agrest 01")
+    view.clone()
+    calc.view.time_input.text = "5,"
+    autosave.flush()
+    job_store = CoolingJobStore(tmp_path / "jobs")
+    saved = job_store.save_b(view.job.id, view.job.variant_a)
+    calc, _, _, _, store, _, _ = _draft_session(tmp_path)
+    assert calc.view.form_notice.text == "form_variant_changed"
+    assert store.load().variant is None
+    assert calc.last_results is None
+    assert job_store.load(saved.id) == saved
 
 
 def test_jobs_flow_saves_a_and_b_and_exports_the_saved_job(tmp_path):
@@ -1041,6 +1278,15 @@ def test_freezing_controller_stacks_actions_for_large_text(monkeypatch):
     assert view.product_body.orientation == "vertical"
     assert view.action_row.orientation == "vertical"
     assert view.action_row.height == metrics["action_h"]
+    assert view.calculate_button._min_height == metrics["action_button_h"]
+    view.total_label.texture_size = (280, 82)
+    view.example_caption.height = 65
+    controller.fit_total_area()
+    assert view.total_area.height >= 147
+    assert view.results_card.height - view.total_area.height == metrics["results_h"] - metrics["total_h"]
+    view.example_caption.height = 0
+    controller.fit_total_area()
+    assert view.results_card.height == metrics["results_h"]
     assert view.temp_start_input.hint_text == "temperature_start_short"
     assert view.temp_end_input.hint_text == "temperature_end_short"
     assert all(

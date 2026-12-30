@@ -6,6 +6,14 @@ wersjonowanie wg [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Dodano
+
+- „Oblicz przykład” wypełnia pusty formularz i wylicza moc dla 100 kg agrestu
+  w czasie 8 h. Przykład korzysta z darmowego produktu, bez zużywania tokenów.
+- Kalkulator chłodniczy zachowuje jeden lokalny szkic, w tym niedokończone
+  wpisy z przecinkiem lub minusem. Przywraca pola bez wyniku i bez opłaty.
+  Edycję B można wznowić, jeśli zapisane zlecenie nie zmieniło się od jej rozpoczęcia.
+
 ### Naprawiono
 
 - Przycisk kg/t przelicza masę partii. Wynik pozostaje dostępny bez ponownego

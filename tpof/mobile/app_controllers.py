@@ -20,6 +20,8 @@ from tpof.mobile.dialogs.privacy import (
 from tpof.mobile.dialogs.settings import SettingsDialogController
 from tpof.mobile.entitlements import FREE_PRODUCTS_PER_CATEGORY, Entitlements
 from tpof.mobile.form_interactions import FormInteractionController
+from tpof.mobile.freezing_autosave import FreezingAutosave
+from tpof.mobile.freezing_draft import FreezingDraftStore
 from tpof.mobile.layout import ResponsiveLayoutController
 from tpof.mobile.localization import LocalizationController
 from tpof.mobile.offline_jobs import CoolingJobStore
@@ -382,6 +384,7 @@ class AppControllerCompositionMixin:
         )
         self._offline_jobs = OfflineJobsController(
             store=CoolingJobStore(),
+            on_variant_changed=lambda: self._freezing_autosave.flush(),
             view=OfflineJobsView(
                 style_button=self._theme_controller.style_button,
                 get_language=lambda: self._localization.language,
@@ -392,6 +395,10 @@ class AppControllerCompositionMixin:
             export=lambda job: self._pdf_export.export_job(
                 job, language=self._localization.language,
             ),
+        )
+        self._freezing_autosave = FreezingAutosave(
+            self._freezing_tab_controller, self._offline_jobs, FreezingDraftStore(),
+            schedule_once=clock.schedule_once,
         )
         self._monetization = ProMonetizationController(
             is_android=IS_ANDROID,

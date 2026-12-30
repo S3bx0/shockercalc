@@ -187,6 +187,7 @@ def _create_app_class():
             self.tab_frost_background = FrostBackground(size_hint=(1, 1))
             self.tab_content_host.add_widget(self.tab_frost_background)
             freezing_view = self._freezing_tab_controller.build()
+            self._freezing_autosave.start()
             freezing_view.job_open_button.bind(on_release=lambda *_: self._offline_jobs.open_jobs())
             freezing_view.job_save_button.bind(on_release=lambda *_: self._offline_jobs.save_calculation())
             freezing_scroll = freezing_view.scroll
@@ -307,6 +308,15 @@ def _create_app_class():
         def _on_tab_switch(self, *args):
             """Zgodność z dawnym callbackiem dolnej nawigacji."""
             return self._navigation_controller.handle_legacy_switch(*args)
+
+        def on_pause(self):
+            if hasattr(self, "_freezing_autosave"):
+                self._freezing_autosave.flush()
+            return True
+
+        def on_stop(self):
+            if hasattr(self, "_freezing_autosave"):
+                self._freezing_autosave.flush()
 
         def on_resume(self):
             """Pick up Billing, rewards and shortcuts after returning from Android."""
