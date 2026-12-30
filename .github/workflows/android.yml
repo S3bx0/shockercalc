@@ -178,11 +178,12 @@ jobs:
             cp "$APK_PATH" bin/refrigerationcalc-debug.apk
           fi
 
-      - name: Verify packaged ABI runtime
+      - name: Verify packaged ABI runtime and product images
         run: |
           APK_PATH="$(find bin -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK_PATH"
           python tools/verify_android_abi_bundle.py "$APK_PATH" --supported-abi "$BUILD_ARCH"
+          python -m tools.android_catalog --verify "$APK_PATH"
 
       - name: Verify packaged Python dependencies
         run: |

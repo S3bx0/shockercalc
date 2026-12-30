@@ -233,12 +233,13 @@ jobs:
           echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool.jar" | sha256sum --check --strict
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$AAB_PATH"
 
-      - name: Verify packaged legal notices
+      - name: Verify packaged legal notices and product images
         run: |
           set -eo pipefail
           AAB_PATH="$(find bin -maxdepth 1 -name '*.aab' -print -quit)"
           test -n "$AAB_PATH"
           python tools/verify_android_legal_bundle.py "$AAB_PATH"
+          python -m tools.android_catalog --verify "$AAB_PATH"
 
       - name: Verify packaged ABI runtime
         run: |

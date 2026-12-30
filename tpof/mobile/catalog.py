@@ -57,21 +57,17 @@ def _mobile_product_names(catalog: dict[str, list[Product]], category: str) -> l
     ]
 
 
-def _safe_image_path(nazwa: str) -> str | None:
-    """Zwraca ścieżkę obrazu, z bezpiecznym aliasem ASCII na Androidzie.
-
-    Część wersji Androida/Kivy nie otwiera poprawnie plików z polskimi znakami
-    po rozpakowaniu ``private.tar``. Najpierw zachowujemy zgodność z pełną nazwą
-    katalogową, a następnie próbujemy stabilnego aliasu bez znaków diakrytycznych.
-    """
-
+def _ascii_image_stem(nazwa: str) -> str:
+    """Wspólna nazwa pliku dla pakowania Androida i odczytu w aplikacji."""
     normalized = unicodedata.normalize(
         "NFKD", str(nazwa or "").translate(_POLISH_SORT_TRANSLATION)
     )
-    ascii_name = "".join(
-        char for char in normalized if not unicodedata.combining(char)
-    )
-    locations = ((_MOBILE_ASCII_IMAGES_DIR, ascii_name), (IMAGES_DIR, nazwa))
+    return "".join(char for char in normalized if not unicodedata.combining(char))
+
+
+def _safe_image_path(nazwa: str) -> str | None:
+    """Najpierw szuka aliasu ASCII, bo jtar z p4a zmienia nazwy UTF-8 przy rozpakowaniu."""
+    locations = ((_MOBILE_ASCII_IMAGES_DIR, _ascii_image_stem(nazwa)), (IMAGES_DIR, nazwa))
     for directory, stem in locations:
         for ext in (".webp", ".png", ".jpg", ".jpeg"):
             candidate = directory / f"{stem}{ext}"

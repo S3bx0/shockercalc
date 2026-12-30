@@ -18,6 +18,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 import tarfile
 
 FIREBASE_PACKAGE = "pl.smilczarek.refrigerationcalc"
@@ -596,6 +598,13 @@ def _set_16kb_build_flags():
 
 def before_apk_build(toolchain):
     _set_16kb_build_flags()
+    # Buildozer stages --private separately. Run before p4a creates private.tar
+    # for both APK and AAB, with the project on the module search path.
+    subprocess.run(
+        [sys.executable, "-m", "tools.android_catalog", "--stage", toolchain.args.private],
+        cwd=os.path.dirname(os.path.abspath(__file__)),
+        check=True,
+    )
 
 
 def after_apk_build(toolchain):
