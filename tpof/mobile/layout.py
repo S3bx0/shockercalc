@@ -177,7 +177,6 @@ def compute_metrics(
         "product_body_spacing": dp(12 if compact else 14),
         "placeholder_top": dp(content_h(32 if compact else 44)),
         "placeholder_bottom": dp(content_h(20 if compact else 28)),
-        "placeholder_icon_sp": fixed_visual_sp(36 if compact else 42),
         "action_h": dp(action_h),
         "action_button_h": dp(action_button_h),
         "action_sp": chrome_sp(
@@ -380,7 +379,8 @@ class ResponsiveLayoutController:
         ]
         view.footer_bar.spacing = dp(10 if metrics["compact"] else 12)
         view.footer_label.font_size = f'{metrics["footer_sp"]}sp'
-        view.footer_label.shorten = True
+        # Kivy shortening flattens the newline before the trial / PRO status.
+        view.footer_label.shorten = False
         view.footer_label.opacity = 1 if metrics["footer_label_visible"] else 0
         view.pro_button.width = metrics["pro_w"]
         view.pro_button.height = metrics["pro_h"]

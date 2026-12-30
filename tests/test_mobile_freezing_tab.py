@@ -207,7 +207,6 @@ def _view() -> FreezingTabView:
         product_error_line=_Widget(),
         image_box=_Widget(),
         image_placeholder=_Widget(),
-        image_placeholder_icon=_Widget(),
         image_placeholder_label=_Widget(),
         product_image=_Widget(),
         params_card=_Widget(),
@@ -1225,6 +1224,20 @@ def test_freezing_controller_refreshes_localized_text_and_theme():
     assert (view.clear_button, "dark") in state["styled"]
 
 
+def test_picker_label_wraps_in_its_column_when_the_preview_moves():
+    from types import SimpleNamespace
+
+    from tpof.mobile.tabs.freezing_view import _wrap_picker_text
+
+    events = {}
+    field = SimpleNamespace(width=148, bind=events.update)
+    button = SimpleNamespace(padding=[6, 0, 6, 0], lbl_txt=SimpleNamespace())
+    _wrap_picker_text(field, button)
+    assert button.lbl_txt.text_size == (136, None)
+    events["width"](field, 280)
+    assert button.lbl_txt.text_size == (268, None)
+
+
 def test_freezing_controller_applies_responsive_layout(monkeypatch):
     fake_kivy = ModuleType("kivy")
     fake_metrics = ModuleType("kivy.metrics")
@@ -1247,6 +1260,14 @@ def test_freezing_controller_applies_responsive_layout(monkeypatch):
 
     assert view.content.padding == [16, 20, 16, 30]
     assert view.product_body.orientation == "horizontal"
+    for picker in (view.category_button, view.product_button):
+        assert picker._min_height == metrics["button_h"] >= 48
+    _, top, _, bottom = view.product_controls.padding
+    assert top == bottom
+    assert (
+        top + view.category_field_box.height + view.product_controls.spacing
+        + view.product_field_box.height + bottom == metrics["product_controls_h"]
+    )
     assert view.product_card.height == metrics["product_card_h"]
     assert view.mass_input.height == metrics["field_h"]
     assert view.results_card.height == metrics["results_h"]

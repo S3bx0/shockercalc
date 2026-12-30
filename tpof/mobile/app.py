@@ -169,7 +169,8 @@ def _create_app_class():
                 pos=self._responsive_controller.sync_root_background,
                 size=self._responsive_controller.sync_root_background,
             )
-            self.frost_background = FrostBackground()
+            # Only the content layer needs moving crystals.
+            self.frost_background = FrostBackground(animate=False)
             self.root_layout = MDBoxLayout(
                 orientation="vertical",
                 md_bg_color=(0, 0, 0, 0),
@@ -309,18 +310,24 @@ def _create_app_class():
             """Zgodność z dawnym callbackiem dolnej nawigacji."""
             return self._navigation_controller.handle_legacy_switch(*args)
 
-        def on_pause(self):
+        def _suspend_ui(self):
+            if hasattr(self, "tab_frost_background"):
+                self.tab_frost_background.set_paused(True)
             if hasattr(self, "_freezing_autosave"):
                 self._freezing_autosave.flush()
+
+        def on_pause(self):
+            self._suspend_ui()
             return True
 
         def on_stop(self):
-            if hasattr(self, "_freezing_autosave"):
-                self._freezing_autosave.flush()
+            self._suspend_ui()
 
         def on_resume(self):
             """Pick up Billing, rewards and shortcuts after returning from Android."""
 
+            if hasattr(self, "tab_frost_background"):
+                self.tab_frost_background.set_paused(False)
             if hasattr(self, "_monetization"):
                 self._monetization.refresh()
                 self._rewarded_access.credit_pending_reward_tokens(announce=True)

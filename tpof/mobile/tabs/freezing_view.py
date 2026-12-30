@@ -6,6 +6,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from tpof.mobile.constants import STAGE_COLORS
+from tpof.mobile.paths import ASSETS_DIR
+
+
+def _wrap_picker_text(field: Any, button: Any) -> None:
+    """Constrain KivyMD's auto-sized button label to the column beside the sprite."""
+    def wrap(_field: Any, width: float) -> None:
+        available = width - button.padding[0] - button.padding[2]
+        button.lbl_txt.text_size = (max(1, available), None)
+
+    field.bind(width=wrap)
+    wrap(field, field.width)
 
 
 @dataclass(frozen=True)
@@ -42,7 +53,6 @@ class FreezingTabView:
     product_error_line: Any
     image_box: Any
     image_placeholder: Any
-    image_placeholder_icon: Any
     image_placeholder_label: Any
     product_image: Any
     params_card: Any
@@ -93,11 +103,11 @@ class FreezingTabViewCompositionMixin:
         """Create the complete freezing tab and retain its typed boundary."""
 
         from kivy.metrics import dp, sp
-        from kivy.uix.image import AsyncImage
+        from kivy.uix.image import AsyncImage, Image
         from kivymd.uix.boxlayout import MDBoxLayout
         from kivymd.uix.button import MDIconButton, MDRaisedButton
         from kivymd.uix.card import MDCard
-        from kivymd.uix.label import MDIcon, MDLabel
+        from kivymd.uix.label import MDLabel
         from kivymd.uix.progressbar import MDProgressBar
         from kivymd.uix.scrollview import MDScrollView
         from kivymd.uix.textfield import MDTextField
@@ -175,7 +185,7 @@ class FreezingTabViewCompositionMixin:
             height=dp(30 if self._hints_enabled() else 0),
             opacity=1 if self._hints_enabled() else 0,
             font_style="Caption",
-            theme_text_color="Hint",
+            theme_text_color="Secondary",
         )
         product_card.add_widget(product_hint_label)
 
@@ -193,15 +203,16 @@ class FreezingTabViewCompositionMixin:
         )
         category_button = MDRaisedButton(
             text=self._translate("choose_category"),
-            size_hint_x=1,
-            size_hint_y=None,
-            height=dp(52),
+            size_hint=(1, None),
+            padding=[dp(6), 0],
+            _min_height=dp(52),
             font_size="15sp",
             on_release=lambda caller: self.open_category_menu(caller),
         )
         category_field_box = MDBoxLayout(
             orientation="vertical", size_hint_y=None, height=dp(54), spacing=0
         )
+        _wrap_picker_text(category_field_box, category_button)
         category_field_box.add_widget(category_button)
         category_error_line = MDBoxLayout(
             size_hint_y=None,
@@ -214,9 +225,9 @@ class FreezingTabViewCompositionMixin:
 
         product_button = MDRaisedButton(
             text=self._translate("choose_product"),
-            size_hint_x=1,
-            size_hint_y=None,
-            height=dp(52),
+            size_hint=(1, None),
+            padding=[dp(6), 0],
+            _min_height=dp(52),
             font_size="15sp",
             disabled=True,
             on_release=lambda caller: self.open_product_menu(caller),
@@ -224,6 +235,7 @@ class FreezingTabViewCompositionMixin:
         product_field_box = MDBoxLayout(
             orientation="vertical", size_hint_y=None, height=dp(54), spacing=0
         )
+        _wrap_picker_text(product_field_box, product_button)
         product_field_box.add_widget(product_button)
         product_error_line = MDBoxLayout(
             size_hint_y=None,
@@ -242,27 +254,24 @@ class FreezingTabViewCompositionMixin:
         )
         image_placeholder = MDBoxLayout(
             orientation="vertical",
-            spacing=dp(2),
+            spacing=dp(6),
             padding=[0, dp(44), 0, dp(28)],
         )
-        image_placeholder_icon = MDIcon(
-            icon="image",
-            halign="center",
-            font_size="42sp",
-            theme_text_color="Hint",
-        )
+        image_placeholder.add_widget(Image(
+            source=str(ASSETS_DIR / "product-crate.webp"),
+            fit_mode="contain",
+        ))
         image_placeholder_label = MDLabel(
             text=self._translate("image_placeholder"),
             halign="center",
             font_style="Caption",
-            theme_text_color="Hint",
+            adaptive_height=True,
+            theme_text_color="Secondary",
         )
-        image_placeholder.add_widget(image_placeholder_icon)
         image_placeholder.add_widget(image_placeholder_label)
         product_image = AsyncImage(
             source="",
-            allow_stretch=True,
-            keep_ratio=True,
+            fit_mode="contain",
             opacity=0,
         )
         image_box.add_widget(image_placeholder)
@@ -515,7 +524,6 @@ class FreezingTabViewCompositionMixin:
             product_error_line=product_error_line,
             image_box=image_box,
             image_placeholder=image_placeholder,
-            image_placeholder_icon=image_placeholder_icon,
             image_placeholder_label=image_placeholder_label,
             product_image=product_image,
             params_card=params_card,

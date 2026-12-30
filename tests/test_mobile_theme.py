@@ -173,6 +173,26 @@ def test_result_colors_meet_wcag_contrast_in_both_themes():
     assert theme.contrast_ratio(theme.result_text_color(False), CARD_BG_LIGHT) >= 4.5
 
 
+def test_raised_controls_and_cards_use_soft_theme_aware_shadows():
+    state = _controller_state(dark=True)
+    controller = state["controller"]
+    controller.attach(state["view"])
+    action = _Button()
+    controller.apply()
+    controller.style_button(action, "ice")
+    dark = action.shadow_color
+    assert 0 < dark[3] <= 0.3
+    assert all(card.shadow_color == dark for card in state["cards"])
+    assert state["view"].pro_button.shadow_color == dark
+
+    controller.toggle()
+    controller.style_button(action, "ice")
+    light = action.shadow_color
+    assert 0 < light[3] <= 0.2 < dark[3]
+    assert all(card.shadow_color == light for card in state["cards"])
+    assert state["view"].pro_button.shadow_color == light
+
+
 def test_theme_controller_requires_attached_shell_view():
     state = _controller_state()
 

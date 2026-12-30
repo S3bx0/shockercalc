@@ -102,12 +102,10 @@ class FreezingTabPresentationMixin:
             1 if metrics["product_horizontal"] else None
         )
         view.product_controls.height = metrics["product_controls_h"]
-        view.product_controls.padding = [
-            0,
-            dp(6 if compact else 8),
-            0,
-            dp(6 if compact else 8),
-        ]
+        field_height = metrics["button_h"] + dp(2)
+        spare = metrics["product_controls_h"] - 2 * field_height - view.product_controls.spacing
+        inset = max(0, spare / 2)
+        view.product_controls.padding = [0, inset, 0, inset]
         view.image_box.size_hint_x = (
             0.54 if metrics["product_horizontal"] else 1
         )
@@ -121,15 +119,13 @@ class FreezingTabPresentationMixin:
             0,
             metrics["placeholder_bottom"],
         ]
-        view.image_placeholder_icon.font_size = (
-            f'{metrics["placeholder_icon_sp"]}sp'
-        )
         view.image_placeholder_label.font_size = f'{metrics["caption_sp"]}sp'
         for button in (view.category_button, view.product_button):
+            button._min_height = metrics["button_h"]
             button.height = metrics["button_h"]
             button.font_size = f'{metrics["button_sp"]}sp'
         for box in (view.category_field_box, view.product_field_box):
-            box.height = metrics["button_h"] + dp(2)
+            box.height = field_height
         view.params_card.padding = card_padding
         view.params_card.spacing = metrics["card_spacing"]
         view.params_card.height = metrics["params_h"]

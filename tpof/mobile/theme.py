@@ -31,6 +31,11 @@ def card_bg(dark: bool):
     return CARD_BG_DARK if dark else CARD_BG_LIGHT
 
 
+def _shadow_color(dark: bool):
+    """Keep frost visible between raised controls, especially in light mode."""
+    return (0.0, 0.03, 0.07, 0.28) if dark else (0.02, 0.10, 0.18, 0.18)
+
+
 def surface_bg(dark: bool):
     return SURFACE_DARK if dark else SURFACE_LIGHT
 
@@ -90,12 +95,13 @@ _BUTTON_PALETTES = {
 }
 
 
-def style_app_button(button, variant: str = "primary") -> None:
+def style_app_button(button, variant: str = "primary", *, dark: bool = True) -> None:
     """Apply the branded button palette to a KivyMD button in place."""
     bg, fg = _BUTTON_PALETTES.get(variant, _BUTTON_PALETTES["primary"])
     button.md_bg_color = bg
     button.theme_text_color = "Custom"
     button.text_color = fg
+    button.shadow_color = _shadow_color(dark)
     try:
         button.elevation = 4
     except Exception:
@@ -215,7 +221,7 @@ class ThemeSyncController:
         return result_text_color(self._is_dark())
 
     def style_button(self, button: Any, variant: str = "primary") -> None:
-        style_app_button(button, variant)
+        style_app_button(button, variant, dark=self._is_dark())
 
     @staticmethod
     def _set_custom_color(widget: Any, color: Any) -> None:
@@ -274,6 +280,7 @@ class ThemeSyncController:
 
         for card in self._get_themed_cards():
             card.md_bg_color = card_bg(dark)
+            card.shadow_color = _shadow_color(dark)
         for apply_theme in self._apply_tab_themes:
             apply_theme()
 
@@ -296,7 +303,7 @@ class ThemeSyncController:
             view.footer_label,
             (0.72, 0.78, 0.82, 1) if dark else (0.34, 0.44, 0.48, 1),
         )
-        style_app_button(view.pro_button, "pro")
+        style_app_button(view.pro_button, "pro", dark=dark)
         view.theme_button.icon = "weather-night" if dark else "weather-sunny"
         return True
 

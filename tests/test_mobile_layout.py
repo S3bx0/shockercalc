@@ -265,6 +265,7 @@ def test_responsive_controller_applies_shell_and_tab_metrics():
     )
     assert state["freezing_metrics"] == [metrics]
     assert view.footer_bar.height == metrics["footer_h"]
+    assert view.footer_label.shorten is False
     assert view.footer_bar.disabled is False
     assert view.pro_button.width == metrics["pro_w"]
     assert view.ad_slot.height == metrics["ad_h"]
